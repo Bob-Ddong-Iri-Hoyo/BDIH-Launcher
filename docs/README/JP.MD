@@ -221,6 +221,10 @@ Wineランタイムとランチャーの開発時に参照したプロジェク�
 [Custom DXMT builds](https://github.com/Bob-Ddong-Iri-Hoyo/anka-snack-house/releases)
 : 『エターナルリターン』向けパッチを含む、BDIH Launcher用のカスタムDXMTリリースです。
 
+## 謝辞
+
+パッチの作成・テスト・共有に携わった皆さまと、BDIH Launcher を支える各プロジェクトの開発・保守に取り組んでいる皆さまに、心より感謝いたします。
+
 # ライセンス
 
 MIT License

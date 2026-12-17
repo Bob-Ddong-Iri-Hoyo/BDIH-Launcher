@@ -243,6 +243,10 @@ bash mac-install.sh beta --format zip --download-only --output-dir ~/Downloads/B
 [커스텀 DXMT](https://github.com/Bob-Ddong-Iri-Hoyo/anka-snack-house/releases) : BDIH 런처용이나 개인 사용 목적 이터널리턴 전용으로 패치된 DXMT 저장소
 
 
+## 감사의 말
+
+패치를 만들고 테스트하고 공유해 주신 모든 분들과 밥똥이리호요 런처의 기반이 되는 프로젝트를 개발하고 유지해 주시는 모든 개발자분께 진심으로 감사드립니다.
+
 # 라이센스
 
 MIT License

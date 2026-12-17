@@ -243,6 +243,10 @@ Projects and resources referenced while building the Wine runtime and launcher:
 [Custom DXMT builds](https://github.com/Bob-Ddong-Iri-Hoyo/anka-snack-house/releases)
 : Patched DXMT releases for BDIH Launcher, including Eternal Return-specific builds.
 
+## Acknowledgments
+
+Thank you to everyone who has written, tested, or shared patches and to all the developers who build and maintain the projects that make BDIH Launcher possible.
+
 # License
 
 MIT License

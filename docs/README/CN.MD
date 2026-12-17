@@ -221,6 +221,10 @@
 [Custom DXMT builds](https://github.com/Bob-Ddong-Iri-Hoyo/anka-snack-house/releases)
 : 供 BDIH Launcher 使用的自定义 DXMT 版本，包括针对《永恒轮回》的补丁。
 
+## 致谢
+
+衷心感谢所有编写、测试或分享补丁的朋友，也感谢所有为 BDIH 启动器所依赖的项目提供开发和维护支持的开发者。
+
 # 许可证
 
 MIT License
