@@ -171,6 +171,28 @@ When running the game through DXMT, set the in-game **Light Quality** to **Mediu
 
 ## Installation
 
+On an Apple Silicon Mac, run the script from this repository with a release channel:
+
+```bash
+bash mac-install.sh stable
+bash mac-install.sh beta
+bash mac-install.sh staging
+bash mac-install.sh nightly
+```
+
+The script installs the latest published app for that channel directly into
+`/Applications`, replacing the existing copy. Quit the app before running it.
+It uses a temporary ZIP download by default and requests administrator permission
+only when needed. Stable is the default. Staging uses TestProduction releases; Nightly uses the nightly repository.
+With `--download-only`, installers are saved to `~/Downloads` without overwriting existing files.
+Use `--format dmg` for a DMG or `--install-dir DIR` to change the app destination. No Node.js, Python, or Homebrew is required.
+
+To download a ZIP without opening it, or choose another download directory:
+
+```bash
+bash mac-install.sh beta --format zip --download-only --output-dir ~/Downloads/BDIH
+```
+
 See the project homepage for detailed installation instructions.
 
 <a href="https://bob-ddong-iri-hoyo.github.io/">

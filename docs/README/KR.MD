@@ -171,6 +171,28 @@ DXMT로 게임을 실행할 때는 게임 내 **조명 품질**을 **중간**으
 
 ## 설치 방법
 
+Apple Silicon Mac에서 저장소의 `mac-install.sh`에 원하는 채널을 지정하세요.
+
+```bash
+bash mac-install.sh stable
+bash mac-install.sh beta
+bash mac-install.sh staging
+bash mac-install.sh nightly
+```
+
+선택한 채널의 최신 앱을 `/Applications`에 직접 설치하며 기존 앱은 교체합니다.
+실행 중인 앱을 먼저 종료하세요. 기본적으로 ZIP을 임시로 내려받아 설치하고 정리하며,
+필요한 경우에만 관리자 암호를 요청합니다. 기본 채널은 Stable이며,
+Staging은 TestProduction 저장소, Nightly는 nightly 저장소를 사용합니다.
+`--download-only` 사용 시에는 `~/Downloads`에 저장하며 기존 다운로드를 덮어쓰지 않습니다. Node.js, Python, Homebrew 설치는 필요 없습니다.
+
+다운로드만 하려면 `--download-only`, DMG를 사용하려면 `--format dmg`를 추가하세요.
+다운로드 저장 폴더는 `--output-dir`, 앱 설치 폴더는 `--install-dir`로 지정할 수 있습니다.
+
+```bash
+bash mac-install.sh beta --format zip --download-only --output-dir ~/Downloads/BDIH
+```
+
 자세한 설치 과정은 아래의 홈페이지 링크 참조
 
 <a href="https://bob-ddong-iri-hoyo.github.io/">
