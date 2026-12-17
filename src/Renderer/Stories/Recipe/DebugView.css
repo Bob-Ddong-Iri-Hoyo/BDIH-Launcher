@@ -1,0 +1,104 @@
+.nr .nr-step { width: 100%; text-align: left; justify-content: flex-start; }
+.nr .nd-open { margin-top: 18px; }
+.nr-debug {
+  position: fixed; inset: 0; margin: 0; padding: 0; width: 100vw; height: 100dvh;
+  max-width: none; max-height: none; border: 0; background: #11141d; color: inherit;
+}
+.nr-debug[open] { display: flex; flex-direction: column; }
+.nd-top, .nd-controls, .nd-heading, .nd-row, .nd-caption, .nd-breadcrumb {
+  display: flex; align-items: center; gap: 9px;
+}
+.nd-top { padding: 12px 17px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.nd-top > svg { color: #83aaff; }
+.nd-top strong { font-size: 15px; }
+.nd-top button { color: #c8d2e8; padding: 8px 10px; }
+.nd-top button svg { width: 16px; height: 16px; }
+.nd-controls { margin-inline: auto; gap: 4px; }
+.nd-controls > span { min-width: 68px; text-align: center; color: #bfd0ef; font: 12px var(--mono); }
+.nd-controls .nr-primary { min-width: 90px; margin-left: 0; }
+.nd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 248px 1fr clamp(290px, 26vw, 410px); }
+.nr .nr-debug aside { width: auto; min-width: 0; }
+.nd-heading { justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 9px; }
+.nd-heading span:last-child { font-size: 12px; color: var(--muted); }
+.nd-heading .nd-scope { padding: 4px 7px; color: #abc5ff; border: 1px solid #3f4b6a; font-size: 11px; }
+.nd-row button small { white-space: nowrap; }
+.nd-heading b { font-size: 11px; padding: 3px 9px; border-radius: 6px; background: #10141d; }
+.nd-rows { margin: 16px -9px 6px; overflow-y: auto; }
+.nd-row { gap: 0; border-radius: 7px; color: #bfc9df; }
+.nd-row.nd-current { background: #273958; color: white; box-shadow: inset 0 0 0 1px #42639c; }
+.nd-row .nd-break { width: 26px; height: 36px; color: #65718d; flex: none; }
+.nd-row .nd-break[aria-pressed=true] { color: #ff7489; }
+.nd-row button:last-child { padding: 10px 8px 10px 0; min-width: 0; flex: 1; }
+.nd-row button small:first-child { font-family: var(--mono); }
+.nd-row button small:last-child { flex: none; font-size: 10px; }
+.nd-row strong { flex: 1; text-align: left; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nr .nd-ok { color: #62d6b5; }
+.nr .nd-failed, .nr .nr-debug .nd-failed { color: #ff8898; }
+.nr .nd-blocked, .nr .nd-waiting, .nr .nd-skipped { color: #ffd092; }
+.nr .nd-history > button { padding: 10px; background: #ff849909; text-align: left; }
+.nd-unvisited { flex: none; max-height: 30%; overflow: auto; border-top: 1px solid var(--line); padding-top: 11px; }
+.nd-unvisited summary { cursor: pointer; margin-bottom: 8px; }
+.nd-unvisited p { justify-content: space-between; }
+.nd-canvas { min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.nd-breadcrumb, .nd-caption { min-height: 44px; padding: 7px 12px; flex: none; font-size: 12px; background: #151924; }
+.nd-breadcrumb { border-bottom: 1px solid var(--line); overflow: auto; }
+.nd-breadcrumb button { color: #96a7ca; white-space: nowrap; padding: 4px; }
+.nd-breadcrumb button[aria-pressed=true] { color: #f0f4ff; }
+.nd-caption { color: #cbd8f2; border-top: 1px solid var(--line); }
+.nd-caption b { color: #ff8195; flex: none; }
+.nd-caption span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nd-canvas .react-flow { flex: 1; min-height: 0; }
+.nd-canvas .nd-node { cursor: pointer; color: #edf0fb; }
+.nd-node .nr-card { pointer-events: none; }
+.nd-node.nd-unused { opacity: .35; cursor: default; }
+.nd-node.nd-pending { opacity: .62; }
+.nd-node.nd-ok .nr-card { border-color: #468978; }
+.nd-node.nd-active .nr-card { border-color: #a1c2ff; box-shadow: 0 0 0 3px #6e9bff, 0 0 0 9px #4882ff2b; }
+.nd-node.nd-failed .nr-card { border-color: #ff899a; box-shadow: 0 0 0 3px #ed677e; }
+.nd-node.nd-failed.nd-active .nr-card { box-shadow: 0 0 0 4px #ed677e, 0 0 0 11px #ff688033; }
+.nr aside.nd-inspector { border-left: 1px solid var(--line); border-right: 0; }
+.nd-inspector h2 { margin-top: 12px; }
+.nd-inspector .nd-enter { background: #283558; color: #c3d5ff; font-size: 12px; padding: 9px; }
+.nd-inspector h3, .nd-inspector summary { color: #b4c8ec; margin: 20px 0 9px; font-size: 12px; font-weight: 600; }
+.nd-inspector summary { cursor: pointer; }
+.nd-inspector small { overflow-wrap: anywhere; }
+.nd-inspector p { white-space: pre-wrap; max-height: 135px; overflow-y: auto; flex: none; }
+.nd-value { margin-top: 8px; }
+.nd-value small { color: #acb8d3; }
+.nd-value button { color: #8cb4ff; font-size: 11px; margin-left: 6px; }
+.nd-value code {
+  user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; font: 12px/1.6 var(--mono);
+  margin-top: 5px; padding: 9px 11px; border: 1px solid #30394c; border-radius: 8px; background: #10141e;
+}
+@media (max-width: 1050px) {
+  .nd-body { grid-template-columns: 207px 1fr 260px; }
+  .nr-debug .nd-top > span, .nd-top button:not(.nr-primary) span { display: none; }
+}
+@media (max-width: 760px) {
+  .nd-top { padding: 8px; gap: 3px; }
+  .nd-top > strong, .nd-top > svg { display: none; }
+  .nd-top button { padding: 6px; }
+  .nd-controls .nr-primary { min-width: 68px; }
+  .nd-body { grid-template-columns: 44% 56%; grid-template-rows: 42% 58%; }
+  .nd-body .nd-canvas { grid-column: 1 / -1; grid-row: 1; }
+  .nr .nr-debug aside { padding: 10px; }
+  .nd-row strong { font-size: 11px; }
+  .nd-row button small:last-child { display: none; }
+}
+.nd-node.nd-marked::after {
+  content: ""; position: absolute; width: 18px; height: 18px; top: -8px; left: -8px; border-radius: 50%;
+  background: #ff6683; box-shadow: 0 0 0 3px #171d2a; pointer-events: none;
+}
+.nd-top button { white-space: nowrap; }
+.nd-controls > button > span { font-size: 12px; }
+.nd-top button:disabled { opacity: .32; }
+@media (max-width: 1100px) {
+  .nd-controls button > span { display: none; }
+}
+@media (max-width: 520px) {
+  .nd-top { flex-wrap: wrap; gap: 1px; }
+  .nd-controls { gap: 1px; }
+  .nd-controls > span { min-width: 49px; font-size: 10px; }
+  .nd-controls .nr-primary { min-width: 52px; }
+  .nd-top button { padding: 5px; }
+}
