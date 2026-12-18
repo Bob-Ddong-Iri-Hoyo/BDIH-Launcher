@@ -1,0 +1,30 @@
+.nr .nf-package { width: min(540px, 94vw); }
+.nr .nf-title { font: 600 16px/1.5 var(--mono); overflow-wrap: anywhere; }
+.nf-counts, .nf-row, .nf-tabs { display: flex; gap: 9px; align-items: center; }
+.nf-counts { margin: 18px 0; }
+.nf-counts span { flex: 1; border-radius: 9px; background: #242a39; display: flex; align-items: center; justify-content: center; padding: 13px 4px; gap: 7px; }
+.nf-counts svg { color: #96baff; }
+.nf-counts span:nth-child(2) svg { color: #dca2ff; }
+.nf-counts span:nth-child(3) svg { color: #6fdfca; }
+.nf-row { justify-content: space-between; padding: 7px 0; overflow-wrap: anywhere; }
+.nf-package details { border-top: 1px solid var(--line); }
+.nf-package summary { cursor: pointer; padding: 11px 0; overflow-wrap: anywhere; color: #bacbf2; }
+.nr .nf-editor { width: min(940px, 95vw); }
+.nf-body { margin: 18px 0; display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 22px; }
+.nf-body section { overflow-wrap: anywhere; }
+.nf-body section h3:not(:first-child) { margin-top: 20px; }
+.nf-body section strong { color: #75daca; margin-bottom: 5px; }
+.nf-tabs { padding: 4px 9px; background: #232a39; }
+.nf-tabs button { font: 12px var(--mono); padding: 8px; color: var(--muted); }
+.nf-tabs button:last-child { margin-left: auto; }
+.nf-tabs button[aria-pressed=true] { background: #354262; color: white; }
+.nf-code { border: 1px solid #343b50; border-radius: 10px; overflow: hidden; background: #10141e; }
+.nr .nf-code textarea { width: 100%; height: min(54vh, 550px); border: 0; padding: 14px; background: transparent; color: #d1e2ff; font: 12px/1.75 var(--mono); resize: vertical; tab-size: 2; }
+.nr :is(.nf-package,.nf-editor) footer { flex-wrap: wrap; }
+.nr :is(.nf-package,.nf-editor) footer .nr-error { order: 1; width: 100%; }
+.nr :is(.nf-package,.nf-editor) footer button:first-of-type { margin-right: auto; }
+@media (max-width: 800px) { .nf-body { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1010px) { .nr-tools span { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .nr .react-flow__edge.animated path { animation: none; stroke-dasharray: none; }
+}

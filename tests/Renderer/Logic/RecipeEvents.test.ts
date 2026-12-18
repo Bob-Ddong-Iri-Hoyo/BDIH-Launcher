@@ -53,12 +53,12 @@ describe("Recipe events in Storybook", () => {
     expect(graph.edges.every(e => compatible(graph, e))).toBe(true);
     const install = plan(graph, {}, undefined, undefined, { event: "installStart" });
     expect(install.errors).toEqual([]);
-    expect(install.candidates).toEqual([{ bottle: "hoyo-main", app: "hoyo:genshin", path: expect.stringMatching(/GenshinImpact.exe$/) }]);
+    expect(install.candidates).toMatchObject([{ bottle: "hoyo-main", name: "원신", recipe: "hoyo.genshin", path: expect.stringMatching(/GenshinImpact.exe$/) }]);
     expect(install.processes).toEqual([]);
-    const other = plan(graph, { exe: "/Users/demo/Games/Star Rail/Games/StarRail.exe" }, undefined, undefined, { event: "installStart" });
+    const other = plan(graph, { found: "/Users/demo/Games/Star Rail/Games/StarRail.exe" }, undefined, undefined, { event: "installStart" });
     expect(other.errors).toEqual([]);
     expect(other.candidates).toEqual([]);
-    expect(plan(graph, { exe: "/missing.exe" }, undefined, undefined, { event: "installStart" }).candidates).toEqual([]);
+    expect(plan(graph, { found: "/missing.exe" }, undefined, undefined, { event: "installStart" }).candidates).toEqual([]);
     expect(plan(graph).processes).toHaveLength(1);
     expect(plan(graph).candidates).toEqual([]);
   });
@@ -116,7 +116,7 @@ describe("Recipe events in Storybook", () => {
     const list = suggestions(app, { id: "event", handle: "out", direction: "source" }).map(s => s.kind);
     expect(list).toContain("branch");
     expect(list).toContain("launch");
-    expect(list).not.toContain("detect");
+    expect(list).not.toContain("register");
     expect(list).not.toContain("create");
     const bottle = bottleGraph();
     const producers = suggestions(bottle, { id: "create", handle: "path", direction: "target" });

@@ -1,11 +1,13 @@
 import type { Connection, Edge, Node, XYPosition } from "@xyflow/react";
 
-export type Kind = "variable" | "constant" | "prefix" | "shell" | "launch" | "directory" | "file" | "manifest" | "condition" | "custom"
-  | "appStart" | "bottleStart" | "installStart" | "create" | "detect" | "branch" | "emit" | "receive" | "switch"
+import { parseScript, type Script } from "./script";
+
+export type Kind = "typescript" | "stringOp" | "between" | "split" | "parseJson" | "getField" | "variable" | "constant" | "prefix" | "shell" | "launch" | "directory" | "file" | "manifest" | "appInfo" | "compare" | "custom"
+  | "appStart" | "bottleStart" | "installStart" | "create" | "register" | "branch" | "emit" | "receive" | "switch"
   | "runtime" | "command" | "windows" | "curl" | "vulkan" | "customInput" | "customOutput"
   | "bottle" | "wine" | "graphics" | "if" | "and" | "or" | "for";
 export const portTypes = {
-  vulkan: "Vulkan 구현", text: "텍스트", condition: "조건", graphics: "Graphics", prefix: "Prefix",
+  array: "배열", object: "객체", vulkan: "Vulkan 구현", text: "텍스트", condition: "조건", graphics: "Graphics", prefix: "Prefix",
   script: "스크립트", path: "파일 경로", command: "실행 명령", runtime: "실행 환경",
 };
 type PortType = keyof typeof portTypes | "exec";
@@ -32,29 +34,83 @@ const bottleInput: Input = { id: "bottle", label: "Bottle ID", type: "text", opt
 const execution: Input = { id: "exec", label: "실행", type: "exec" };
 const next = { label: "다음", type: "exec" } as const;
 export type RecipeType = "bottle" | "app";
-export const events = { appStart: "앱 시작", installStart: "설치 감지", bottleStart: "Bottle 생성 요청" };
+export const events = { appStart: "앱 시작", installStart: "탐색 요청", bottleStart: "Bottle 생성 요청" };
 export const inputTypes = { string: "문자열", select: "선택 목록", path: "경로" };
 export const pathRules = { file: "기존 파일", directory: "기존 폴더", create: "새 폴더 · 부모 폴더 확인" };
 
 export function allowed(kind: Kind, type: RecipeType) {
   if (type === "app") return kind !== "create" && kind !== "bottleStart";
-  return !["appStart", "installStart", "launch", "detect", "bottle", "prefix", "runtime",
-    "command", "windows", "condition"].includes(kind);
+  return !["appStart", "installStart", "launch", "register", "bottle", "prefix", "runtime",
+    "command", "windows", "appInfo"].includes(kind);
 }
+
+export const appFields = {
+  id: "앱 ID", key: "고유 키", name: "앱 이름", bottle: "Bottle ID", path: "실행 파일", directory: "설치 폴더",
+  args: "실행 인자", metadata: "메타데이터", recipe: "실행 레시피 ID",
+};
+export const comparisons = {
+  equals: "같음", notEquals: "다름", contains: "포함", startsWith: "시작 문자열", endsWith: "끝 문자열",
+  exists: "값 있음", empty: "비어 있음",
+};
+export const stringOps = { trim: "앞뒤 공백 제거", lower: "소문자", upper: "대문자", filename: "파일 이름", parent: "상위 경로" };
+const textInput: Input = { id: "text", label: "텍스트", type: "text", accepts: "path" };
+export const starter = `import { defineNode, Input, Output } from "@bdih/sdk";
+
+export default defineNode({
+  id: "user.trim",
+  name: "텍스트 정리",
+  category: "Text",
+  tags: ["trim"],
+  permissions: [],
+  inputs: { text: Input.string() },
+  outputs: { value: Output.string() },
+  execute(ctx, input) {
+    return { value: ctx.text.trim(input.text) };
+  },
+});`;
+const defaultScript = parseScript(starter);
 
 // Only describes the Storybook prototype. No calls to the preload bridge.
 export const catalog: Record<Kind, Definition> = {
-  appStart: { group: "Event", label: events.appStart, description: "앱 실행 요청", valueLabel: "예제 앱 ID", initial: "", inputs: [], output: next },
-  installStart: { group: "Event", label: events.installStart, description: "설치 후 앱 검색", initial: "", inputs: [], output: next },
+  typescript: {
+    group: "TypeScript", label: "TS 스크립트", description: "BDIH SDK · .ts 노드 작성", initial: "", inputs: [],
+  },
+  stringOp: {
+    group: "Text", label: "문자열 변환", description: "공백 · 대소문자 · 경로", initial: "trim", valueLabel: "변환 방식",
+    inputs: [textInput], output: { label: "결과", type: "text" },
+  },
+  between: {
+    group: "Text", label: "구간 추출", description: "두 구분자 사이의 첫 문자열", initial: "=", valueLabel: "시작 구분자",
+    inputs: [textInput], output: { label: "추출 값", type: "text" },
+  },
+  split: {
+    group: "Array", label: "문자열 분리", description: "구분자로 배열 만들기", initial: ",", valueLabel: "구분자 · 비우면 줄바꿈",
+    inputs: [textInput], output: { label: "항목", type: "array" },
+  },
+  parseJson: {
+    group: "JSON", label: "JSON 파싱", description: "문자열을 객체로 변환", initial: "",
+    inputs: [textInput], output: { label: "객체", type: "object" },
+  },
+  getField: {
+    group: "Collection", label: "필드 읽기", description: "객체 키 또는 배열 인덱스", initial: "0", valueLabel: "키 경로 · 예시 games.0.id",
+    inputs: [{ id: "data", type: "object", accepts: "array", label: "객체 / 배열" }], output: { label: "값", type: "text" },
+  },
+  appStart: { group: "Event", label: events.appStart, description: "앱 실행 요청", valueLabel: "실행 레시피 ID", initial: "", inputs: [], output: next },
+  installStart: { group: "Event", label: events.installStart, description: "실행 파일 탐색 시작", initial: "", inputs: [], output: next },
   bottleStart: { group: "Event", label: events.bottleStart, description: "새 Bottle 설정", initial: "", inputs: [], output: next },
   create: {
     group: "Bottle", label: "Bottle 생성", description: "새 Bottle 설정 저장", initial: "",
     inputs: [execution, { id: "name", type: "text", label: "이름" }, { id: "path", type: "path", label: "저장 경로" },
       { id: "wine", type: "text", label: "Wine", accepts: "path" }, { id: "graphics", type: "graphics", accepts: "text", label: "Graphics" }],
   },
-  detect: {
-    group: "Discovery", label: "앱 인식", description: "설치된 실행 파일 확인", initial: "hoyo:genshin", valueLabel: "앱 ID",
-    inputs: [execution, { ...bottleInput, optional: false }, { id: "path", type: "path", label: "실행 파일" }],
+  register: {
+    group: "Discovery", label: "앱 등록", description: "고유 키 · 메타데이터 · 실행 레시피", initial: "", valueLabel: "실행 레시피",
+    inputs: [execution, { ...bottleInput, optional: false }, { id: "path", type: "path", label: "실행 파일" },
+      { id: "key", type: "text", label: "고유 키", optional: true },
+      { id: "name", type: "text", label: "앱 이름", optional: true },
+      { id: "metadata", type: "object", label: "메타데이터", optional: true },
+      { id: "args", type: "array", label: "실행 인자", optional: true }],
+    output: next,
   },
   branch: {
     group: "Flow", label: "Branch", description: "조건으로 실행 경로 분기", initial: "",
@@ -193,13 +249,19 @@ export const catalog: Record<Kind, Definition> = {
   },
   for: {
     group: "For", label: "For", description: "목록의 각 항목을 변환", initial: "{{item}}",
-    valueLabel: "반복할 템플릿", inputs: [{ id: "items", label: "목록", type: "text" }],
+    valueLabel: "반복할 템플릿", inputs: [{ id: "items", label: "목록", type: "text", accepts: "array" }],
     output: { label: "결과 텍스트", type: "text" },
   },
-  condition: {
-    group: "Condition", label: "앱 조건", description: "앱 ID로 레시피 적용",
-    valueLabel: "대상 앱 ID", initial: "steam:1049590", inputs: [],
-    output: { label: "일치 여부", type: "condition" },
+  appInfo: {
+    group: "App Info", label: "앱 정보", description: "현재 앱의 등록 정보 읽기",
+    valueLabel: "출력 필드", initial: "name", inputs: [],
+  },
+  compare: {
+    group: "Compare", label: "비교", description: "두 값 비교 · 존재 여부 확인",
+    valueLabel: "비교 방식", initial: "equals",
+    inputs: [{ id: "left", label: "값 A", type: "text", accepts: "path" },
+      { id: "right", label: "값 B", type: "text", accepts: "path", optional: true }],
+    output: { label: "결과", type: "condition" },
   },
   custom: {
     group: "Custom Node", label: "커스텀 노드", description: "새 그래프로 직접 만들기", initial: "", inputs: [],
@@ -210,17 +272,18 @@ export type RecipeNode = Node<{
   kind: Kind; name: string; value: string; graph?: Graph; pins?: Input[]; args?: Record<string, string>; literal?: Input;
   enumeration?: Enumeration; tags?: string; description?: string; origin?: string;
   packagePath?: string; layerName?: string; layerVersion?: string; targetApi?: "Metal" | "Vulkan";
-  destination?: string;
+  destination?: string; script?: Script; delimiter?: string;
   bottleId?: string; winePath?: string; dxmtVersion?: string;
   inputType?: keyof typeof inputTypes; options?: string; pathRule?: keyof typeof pathRules;
-  metadata?: string; fallback?: string; executableName?: string;
+  metadata?: string; fallback?: string; operand?: string;
   resultOptions?: string; asApp?: boolean; sharedBottle?: boolean;
   block?: { id: string; title: string; color: string };
 }, "recipe">;
-export type Graph = { recipeType: RecipeType; nodes: RecipeNode[]; edges: Edge[] };
+export type Graph = { previewApp?: string; recipeType: RecipeType; nodes: RecipeNode[]; edges: Edge[] };
 
 export function makeNode(kind: Kind, id: string, position: XYPosition, name = catalog[kind].label): RecipeNode {
-  return { id, position, type: "recipe", data: { kind, name, value: catalog[kind].initial } };
+  return { id, position, type: "recipe", data: { kind, name, value: catalog[kind].initial,
+    ...(kind === "typescript" && { script: defaultScript }) } };
 }
 
 export function connect(source: string, target: string, targetHandle: string, sourceHandle = "out"): Edge {
@@ -253,6 +316,16 @@ export function resultChoices(data: RecipeNode["data"]) {
 export function ports(data: RecipeNode["data"]): { inputs: Input[]; outputs: Input[] } {
   const def = catalog[data.kind];
   const inner = data.graph;
+  if (data.kind === "typescript" && data.script) return data.script;
+  if (data.kind === "appInfo") {
+    const field = data.value as keyof typeof appFields;
+    const type = field === "metadata" ? "object" : field === "args" ? "array" :
+      field === "path" || field === "directory" ? "path" : "text";
+    return { inputs: [], outputs: [{ id: "out", label: appFields[field], type }, { id: "exists", type: "condition", label: "값 있음" }] };
+  }
+  if (data.kind === "compare" && ["exists", "empty"].includes(data.value)) {
+    return { inputs: def.inputs.slice(0, 1), outputs: [{ id: "out", label: "결과", type: "condition" }] };
+  }
   if (data.kind === "customInput") return { inputs: [], outputs: data.pins ?? [] };
   if (data.kind === "customOutput") return { inputs: data.pins ?? [], outputs: [] };
   if (data.literal) return { inputs: [], outputs: [{ ...data.literal, id: "out" }] };
@@ -263,7 +336,9 @@ export function ports(data: RecipeNode["data"]): { inputs: Input[]; outputs: Inp
       return { inputs, outputs: [{ id: "out", label: portTypes[type], type }] };
     }
     const outputs: Input[] = def.output ? [{ id: "out", ...def.output }] : [];
-    if (data.kind === "variable" && data.inputType === "path") outputs[0] = { id: "out", label: "경로", type: "path" };
+    if ((data.kind === "variable" || data.kind === "getField") && data.inputType === "path") outputs[0] = { id: "out", label: "경로", type: "path" };
+    if (data.kind === "register") outputs.push({ id: "registeredId", type: "text", label: "앱 ID" });
+    if (data.kind === "file") outputs.push({ id: "content", label: "텍스트", type: "text" });
     if (data.kind === "branch") outputs.push({ id: "false", label: "거짓", type: "exec" });
     if (data.kind === "launch" && resultChoices(data).length) outputs.push({ id: "result", label: "Result", type: "text" });
     if (data.kind === "receive") outputs.push({ id: "payload", label: "수신 값", type: "text" });
@@ -320,7 +395,7 @@ export function compatible(graph: Graph, link: Connection | Edge): boolean {
     input.enumeration.values !== output.enumeration.values)) return false;
   if (output.type === "exec") {
     if (from.data.kind === "installStart" && to.data.kind === "launch") return false;
-    if (to.data.kind === "detect" && ["appStart", "launch"].includes(from.data.kind)) return false;
+    if (to.data.kind === "register" && ["appStart", "launch"].includes(from.data.kind)) return false;
   }
   return input.type === output.type || input.accepts === output.type ||
     (output.type === "path" && ["exe", "executable", "loader", "pattern"].includes(input.id.split(":").at(-1)!));
@@ -449,19 +524,20 @@ export function serialize(graph: Graph, name: string) {
   function encode(g: Graph): object {
     return {
       nodes: g.nodes.map(({ id, position, data }) => ({
-        id, position, ...data, graph: data.graph && encode(data.graph), api: catalog[data.kind].api,
+        id, position, ...data, script: data.script?.source, graph: data.graph && encode(data.graph), api: catalog[data.kind].api,
       })),
       edges: g.edges.map(({ source, sourceHandle, target, targetHandle }) => ({ source, output: sourceHandle, target, input: targetHandle })),
     };
   }
-  return JSON.stringify({ name, recipeType: graph.recipeType, ...encode(graph) }, null, 2);
+  return JSON.stringify({ name, recipeType: graph.recipeType, previewApp: graph.previewApp, ...encode(graph) }, null, 2);
 }
 
 const automation: Graph = {
   recipeType: "app",
   nodes: [
     makeNode("appStart", "event", { x: 0, y: -45 }),
-    makeNode("condition", "when", { x: 315, y: -45 }),
+    makeNode("appInfo", "current", { x: 0, y: -250 }),
+    makeNode("compare", "when", { x: 315, y: -45 }),
     makeNode("bottle", "id", { x: 0, y: 143 }),
     makeNode("prefix", "prefix", { x: 315, y: 143 }),
     makeNode("constant", "exe", { x: 0, y: 330 }, "실행 파일"),
@@ -473,11 +549,13 @@ const automation: Graph = {
   ],
   edges: [
     connect("event", "run", "exec"),
-    connect("when", "run", "when"), connect("id", "prefix", "bottle"), connect("prefix", "run", "prefix"),
+    connect("current", "when", "left"), connect("when", "run", "when"), connect("id", "prefix", "bottle"), connect("prefix", "run", "prefix"),
     connect("exe", "run", "executable"), connect("wine", "shell", "input"), connect("dir", "file", "path"),
     connect("file", "shell", "file"), connect("shell", "run", "before"),
   ],
 };
+automation.previewApp = "steam:1049590";
+automation.nodes.find(n => n.id === "when")!.data.operand = "이터널 리턴";
 automation.nodes.find(n => n.id === "run")!.data.value = "-applaunch 1049590";
 export const advanced = collapse(automation, new Set(["dir", "file", "shell"]), "prepare", "스크립트 준비");
 

@@ -1,4 +1,6 @@
-import { allowed, catalog, events, flatten, ports, resultChoices, type Graph, type Input, type RecipeNode } from "./graph";
+import { simulate, between, field } from "./script";
+import { appRecord, exampleApps, mergeApps, type AppRecord } from "./apps";
+import { appFields, comparisons, allowed, catalog, events, flatten, ports, resultChoices, type Graph, type Input, type RecipeNode } from "./graph";
 import { bottleInfo, bottleFields, bottleNames, bottleRoot, builtinWine, resolveGraphics, resolveWine, downloadPath, type Graphics, type VulkanProvider } from "./bottles";
 import { files, sampleFiles, validateInput, validatePath } from "./inputs";
 export { files } from "./inputs";
@@ -35,8 +37,7 @@ export function searchFiles(pattern: string) {
 }
 
 export function defaultApp(recipe: Graph) {
-  const { nodes } = flatten(recipe);
-  return nodes.find(n => n.data.kind === "appStart")?.data.value || nodes.find(n => n.data.kind === "condition")?.data.value || "";
+  return recipe.previewApp ?? "";
 }
 
 export function readMetadata(raw: string | undefined, wine: string): Record<string, unknown> | undefined {
@@ -47,7 +48,7 @@ export function readMetadata(raw: string | undefined, wine: string): Record<stri
   return value;
 }
 
-export type Scenario = { event?: keyof typeof events; bottleId?: string };
+export type Scenario = { apps?: AppRecord[]; event?: keyof typeof events; bottleId?: string };
 
 export type TraceStep = {
   node: RecipeNode;
@@ -95,7 +96,9 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
   const processes: ProcessPreview[] = [];
   const documents = new Map<string, Record<string, unknown> | undefined>();
   const drafts: { name: string; path: string; wine: string; graphics: string; configuration?: Graphics }[] = [];
-  const candidates: { bottle: string; app: string; path: string }[] = [];
+  const registry = mergeApps(exampleApps, scenario.apps ?? []);
+  const candidates: AppRecord[] = [];
+  const starts = graph.nodes.filter(n => n.data.kind === "appStart");
   const stopped = new Set<string>();
   const messages = new Map<string, { sender: string; payload: string }>();
   const used = new Set<string>();
@@ -133,7 +136,7 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
     let detail = overrides[node.id] ?? value;
     let output = detail;
     if (!name.trim()) fail(def.label + " 노드에 이름을 입력하세요.");
-    for (const port of def.inputs) {
+    for (const port of ports(node.data).inputs) {
       if (port.type === "exec") continue;
       // Read the decision first so inactive branches cannot fail the launch.
       if (kind === "if" && port.id !== "when" && port.id !== (truth(inputs.when) ? "then" : "else")) continue;
@@ -151,14 +154,15 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
         }
       } else if (source) {
         sources[port.id] = source.id;
-        if ((source.data.kind === "launch" || source.data.kind === "receive") && !recorded.has(source.id)) {
+        if ((source.data.kind === "launch" || source.data.kind === "receive" || source.data.kind === "register") && !recorded.has(source.id)) {
           fail(source.data.name + "의 실행 결과가 아직 없습니다. 실행 연결을 확인하세요.");
           continue;
         }
         const result = read(source);
         const upstream = recorded.get(source.id);
         if (!upstream || upstream.status === "failed" || upstream.status === "blocked") blocked = true;
-        if (edge?.sourceHandle === "result") inputs[port.id] = String(upstream?.outputs.result ?? "");
+        if (source.data.kind === "typescript" || edge?.sourceHandle === "exists" || edge?.sourceHandle === "registeredId") inputs[port.id] = String(upstream?.outputs[edge!.sourceHandle!] ?? "");
+        else if (edge?.sourceHandle === "result") inputs[port.id] = String(upstream?.outputs.result ?? "");
         else if (edge?.sourceHandle === "metadata") inputs[port.id] = String(!!documents.get(source.id));
         else if (edge?.sourceHandle === "matches") inputs[port.id] = JSON.stringify(matchesByDirectory.get(source.id) ?? []);
         else inputs[port.id] = result;
@@ -166,7 +170,7 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
           const issue = validatePin(pin, inputs[port.id]);
           if (!blocked && issue) fail(issue);
         }
-        if (port.id === "bottle" && source.data.kind === "bottle" && source.data.value !== "id" && (kind === "prefix" || kind === "detect" || value === "bottle")) {
+        if (port.id === "bottle" && source.data.kind === "bottle" && source.data.value !== "id" && (kind === "prefix" || kind === "register" || value === "bottle")) {
           fail(name + "에는 Bottle 정보의 Bottle ID 필드를 연결하세요.");
         }
         if (kind === "launch" && port.id === "when" && !blocked && !truth(inputs.when)) {
@@ -174,11 +178,57 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
           skipped++;
           return record("skipped", "조건 불일치 · 실행 건너뜀");
         }
+      } else if (kind === "typescript") {
+        inputs[port.id] = node.data.args?.[port.id] ?? port.defaultValue ?? "";
       } else if (!port.optional) fail(name + "의 " + port.label + " 입력을 연결하세요.");
+      if (kind === "typescript" && !blocked) {
+        const issue = validatePin(port, inputs[port.id] ?? "");
+        if (issue) fail(issue);
+      }
     }
     if (blocked) return record("blocked", "입력 노드 오류로 실행되지 않았습니다.");
     if (issues.length) return record("failed", issues.join("\n"));
     switch (kind) {
+      case "typescript": {
+        try {
+          const values = simulate(node.data.script!, inputs, files);
+          Object.assign(outputs, values);
+          output = String(Object.values(values)[0]);
+          detail = "SDK 미리보기 · " + JSON.stringify(values);
+        } catch (e) { fail(name + " · " + (e as Error).message); }
+        return record("ok", detail, output);
+      }
+      case "stringOp":
+        detail = output = value === "trim" ? inputs.text.trim() : value === "lower" ? inputs.text.toLowerCase()
+          : value === "upper" ? inputs.text.toUpperCase() : value === "filename" ? inputs.text.split(/[\\/]/).at(-1)!
+          : inputs.text.replace(/[\\/][^\\/]*$/, "");
+        break;
+      case "between":
+        detail = output = between(inputs.text, value, node.data.delimiter ?? '"');
+        break;
+      case "split": {
+        const items = inputs.text.split(value || "\n", 1001);
+        if (items.length > 1000) fail("분리 결과는 1,000개까지 지원합니다.");
+        outputs.out = items;
+        output = JSON.stringify(items);
+        return record("ok", output, output);
+      }
+      case "parseJson":
+        try {
+          const obj = JSON.parse(inputs.text);
+          if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw Error();
+          outputs.out = obj;
+          output = JSON.stringify(obj);
+          return record("ok", output, output);
+        } catch { fail("JSON 객체를 입력하세요."); }
+        break;
+      case "getField":
+        try {
+          detail = output = field(inputs.data, value);
+          if (node.data.inputType === "path" && validatePath(output, "file")) fail("유효한 예제 파일 경로가 필요합니다.");
+        }
+        catch { fail("객체 또는 배열을 연결하세요."); }
+        break;
       case "constant": {
         const issue = node.data.literal ? validatePin(node.data.literal, output) : !output.trim() && name + "의 값을 입력하세요.";
         if (issue) fail(issue);
@@ -191,11 +241,21 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
         if (error) fail(name + " · " + error);
         break;
       }
-      case "appStart":
+      case "appStart": {
+        const recordApp = registry.find(a => a.id === app);
+        if (value.trim() && recordApp?.recipe !== value.trim()) {
+          stopped.add(node.id);
+          skipped++;
+          return record("skipped", !recordApp ? "등록된 앱을 선택하세요." : "다른 실행 레시피가 연결된 앱입니다.");
+        }
+        detail = recordApp?.name ?? "앱 실행 요청";
+        outputs.event = { kind, app, registration: recordApp };
+        break;
+      }
       case "bottleStart":
       case "installStart":
-        detail = kind === "appStart" ? app || "앱 실행 요청" : events[kind];
-        outputs.event = { kind, app: kind === "appStart" ? app : undefined };
+        detail = events[kind];
+        outputs.event = { kind };
         break;
       case "branch":
         output = String(truth(inputs.when));
@@ -215,19 +275,36 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
         detail = "설정만 생성 · Prefix는 앱 실행 시 준비";
         break;
       }
-      case "detect": {
-        if (!inputs.path?.toLowerCase().endsWith(".exe") || validatePath(inputs.path, "file")) fail("설치된 .exe 파일을 지정하세요.");
-        if (!value.trim()) fail("등록할 앱 ID를 입력하세요.");
-        const expected = node.data.executableName?.trim().toLowerCase();
-        if (expected && inputs.path?.split("/").at(-1)?.toLowerCase() !== expected) {
-          detail = "파일 이름 불일치 · 등록 후보 없음";
+      case "register": {
+        if (event !== "installStart") fail("탐색 요청에서만 앱을 등록할 수 있습니다.");
+        if (validatePath(inputs.path, "file")) fail("등록할 예제 파일을 확인하세요.");
+        const recipe = value.trim();
+        if (!recipe || starts.filter(n => n.data.value.trim() === recipe).length !== 1) {
+          fail("이 그래프에 있는 고유한 실행 레시피를 선택하세요.");
+        }
+        const key = (inputs.key ?? inputs.path).trim();
+        const displayName = (inputs.name ?? inputs.path.split(/[\\/]/).at(-1)!).trim();
+        if (!key || !displayName || !inputs.bottle.trim()) fail("등록 키, 앱 이름, Bottle ID를 확인하세요.");
+        let metadata = {};
+        try {
+          metadata = JSON.parse(inputs.metadata ?? "{}");
+          if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) throw Error();
+        } catch { fail("앱 메타데이터는 JSON 객체여야 합니다."); }
+        let args: string[] = [];
+        try {
+          args = JSON.parse(inputs.args ?? "[]");
+          if (!Array.isArray(args) || args.some(v => typeof v !== "string")) throw Error();
+        } catch { fail("실행 인자는 문자열 배열이어야 합니다."); }
+        if (issues.length) break;
+        const entry = appRecord({ bottle: inputs.bottle.trim(), key, name: displayName, path: inputs.path, metadata, args, recipe }, registry);
+        if (candidates.some(c => c.id === entry.id)) {
+          fail("같은 Bottle의 고유 키가 중복되었습니다.");
           break;
         }
-        if (!errors.length) {
-          candidates.push({ bottle: inputs.bottle, app: value.trim(), path: inputs.path });
-          outputs.candidate = candidates.at(-1);
-        }
-        detail = "등록 후보 · " + value + "\n" + inputs.path;
+        candidates.push(entry);
+        outputs.candidate = entry;
+        outputs.registeredId = output = entry.id;
+        detail = displayName + " → " + recipe + "\n" + inputs.path;
         break;
       }
       case "emit": {
@@ -262,7 +339,8 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
         detail = resultChoices(node.data).includes(output) ? "선택한 분기 · " + output : "기타 · " + output;
         break;
       case "bottle": {
-        const bottle = bottleInfo((node.data.sharedBottle ? scenario.bottleId : overrides[node.id]) ?? node.data.bottleId ?? "steam-main");
+        const selectedBottle = event === "appStart" && !node.data.bottleId ? registry.find(a => a.id === app)?.bottle : undefined;
+        const bottle = bottleInfo((node.data.sharedBottle ? scenario.bottleId : overrides[node.id]) ?? node.data.bottleId ?? selectedBottle ?? "steam-main");
         inputs.bottleId = bottle.id;
         const field = value as keyof typeof bottleFields;
         output = bottle[field];
@@ -353,11 +431,27 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
         detail = items.length + "회 반복\n" + output;
         break;
       }
-      case "condition":
-        output = String(value.trim() === app.trim());
-        detail = value + " · " + (output === "true" ? "일치" : "불일치");
-        if (!value.trim()) fail("대상 앱 ID를 입력하세요.");
+      case "appInfo": {
+        const entry = registry.find(a => a.id === app);
+        const key = value as keyof typeof appFields;
+        const raw = key === "directory" ? entry?.path.replace(/[\\/][^\\/]+$/, "") : entry?.[key];
+        outputs.exists = raw !== undefined && raw !== "";
+        outputs.out = raw ?? "";
+        output = raw === undefined ? "" : typeof raw === "string" ? raw : JSON.stringify(raw);
+        detail = appFields[key] + " · " + (output || "값 없음");
+        return record("ok", detail, output);
+      }
+      case "compare": {
+        const a = inputs.left;
+        const b = inputs.right ?? node.data.operand ?? "";
+        if (!["empty", "exists"].includes(value)) inputs.right = b;
+        const matches = value === "equals" ? a === b : value === "notEquals" ? a !== b :
+          value === "contains" ? a.includes(b) : value === "startsWith" ? a.startsWith(b) :
+          value === "endsWith" ? a.endsWith(b) : value === "exists" ? !!a : !a;
+        output = String(matches);
+        detail = [a, comparisons[value as keyof typeof comparisons], inputs.right, "→", output].join(" ");
         break;
+      }
       case "directory": {
         const pattern = inputs.pattern ?? value;
         const matches = searchFiles(pattern);
@@ -456,9 +550,15 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
   }
   const event = scenario.event ?? (recipe.recipeType === "bottle" ? "bottleStart" :
     graph.nodes.some(n => n.data.kind === "appStart") ? "appStart" : "installStart");
-  const targets = graph.nodes.filter(n => inspectId ? n.id === inspectId : n.data.kind === event);
+  let targets = graph.nodes.filter(n => inspectId ? n.id === inspectId : n.data.kind === event);
+  if (!inspectId && event === "appStart" && targets.length > 1 && targets.some(n => n.data.value.trim())) {
+    const recipeId = registry.find(a => a.id === app)?.recipe;
+    const bound = targets.filter(n => n.data.value.trim() === recipeId);
+    targets = recipeId ? bound : targets.filter(n => !n.data.value.trim());
+    if (targets.length !== 1) errors.push("선택한 앱에 대응하는 실행 레시피가 하나 있어야 합니다.");
+  }
   if (graph.nodes.some(n => !allowed(n.data.kind, recipe.recipeType))) errors.push("레시피 유형에 허용되지 않는 노드가 있습니다.");
-  if (!targets.length) errors.push("시작 이벤트를 추가하세요.");
+  if (!targets.length && !errors.length) errors.push("시작 이벤트를 추가하세요.");
   const walked = new Set<string>();
   function execute(node: RecipeNode) {
     if (walked.has(node.id)) { errors.push("중복 실행 연결을 확인하세요."); return; }
@@ -502,8 +602,8 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
     for (const edge of next) {
       const target = graph.nodes.find(n => n.id === edge.target);
       if (!target) continue;
-      if ((event === "installStart" && target.data.kind === "launch") || (event !== "installStart" && target.data.kind === "detect")) {
-        executionError("설치 감지와 앱 실행 경로를 분리하세요.");
+      if ((event === "installStart" && target.data.kind === "launch") || (event !== "installStart" && target.data.kind === "register")) {
+        executionError("탐색 요청과 앱 실행 경로를 분리하세요.");
         return;
       }
       execute(target);
@@ -517,6 +617,6 @@ export function plan(recipe: Graph, overrides: Record<string, string> = {}, app 
     linked.add(id);
     graph.edges.filter(e => e.target === id).forEach(e => mark(e.source));
   }
-  graph.nodes.filter(n => ["create", "detect", "launch", "emit"].includes(n.data.kind)).forEach(n => mark(n.id));
+  graph.nodes.filter(n => ["create", "register", "launch", "emit"].includes(n.data.kind)).forEach(n => mark(n.id));
   return { steps, errors, processes, unused: graph.nodes.length - linked.size, skipped, results, documents, drafts, candidates, event };
 }

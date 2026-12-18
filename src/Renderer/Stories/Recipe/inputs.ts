@@ -3,6 +3,8 @@ import type { RecipeNode, pathRules } from "./graph";
 import { launches } from "./launchExamples";
 
 export const files: Record<string, string> = {
+  "~/Steam/steamapps/appmanifest_12345.acf": '"AppState"\n{\n  "appid" "12345"\n  "name" "Steam Game B"\n}',
+  "~/Steam/steamapps/appmanifest_1049590.acf": '"AppState"\n{\n  "appid" "1049590"\n  "name" "Eternal Return"\n}',
   "~/Scripts/metal.sh": 'echo "Wine transport: $INPUT"\nexport MTL_HUD_ENABLED=1',
   "~/Scripts/steam.sh": "export SteamAppId=1049590",
   "~/Hooks/debug.sh": "export WINEDEBUG=+timestamp",

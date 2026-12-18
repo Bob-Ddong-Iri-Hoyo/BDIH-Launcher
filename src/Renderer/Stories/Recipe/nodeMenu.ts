@@ -17,7 +17,7 @@ export function suggestions(graph: Graph, anchor?: Anchor, templates: RecipeNode
     .map(kind => makeNode(kind, "@candidate", { x: 0, y: 0 }));
   for (const candidate of [...candidates, ...templates]) {
     const { kind, name } = candidate.data;
-    const entry = { kind, label: name, template: candidate.data.graph ? candidate : undefined };
+    const entry = { kind, label: name, template: templates.includes(candidate) ? candidate : undefined };
     if (!anchor) {
       result.push({ ...entry, detail: candidate.data.description || catalog[kind].description });
       continue;
@@ -61,11 +61,11 @@ export function matchesNode(query: string, data: RecipeNode["data"], detail = ""
     [p.type, p.type === "exec" ? "실행" : portTypes[p.type], p.label, p.enumeration?.name, p.description].join(" ")).join(" ").toLowerCase();
   const input = describe(inputs), output = describe(outputs);
   const all = [data.name, data.kind, def.label, def.description, def.group, def.api, data.description, data.tags,
-    data.origin, detail, input, output].join(" ").toLowerCase();
+    data.origin, data.script?.category, data.script?.id, data.script?.tags.join(" "), detail, input, output].join(" ").toLowerCase();
   return query.toLowerCase().trim().split(/\s+/).every(word => {
     if (word.startsWith("in:")) return input.includes(word.slice(3));
     if (word.startsWith("out:")) return output.includes(word.slice(4));
-    if (word.startsWith("#")) return data.tags?.toLowerCase().includes(word.slice(1));
+    if (word.startsWith("#")) return [data.tags, ...data.script?.tags ?? []].join(" ").toLowerCase().includes(word.slice(1));
     return all.includes(word);
   });
 }

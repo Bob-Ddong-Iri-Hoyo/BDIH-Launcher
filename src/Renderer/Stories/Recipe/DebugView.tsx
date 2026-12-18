@@ -109,10 +109,14 @@ export function DebugView({ graph, name, steps, errors, nodeTypes, initialIndex,
   const activeRow = useRef<HTMLDivElement>(null);
   const flat = flatten(graph);
   const visitedEdges = new Set<string>();
+  const activeEdges = new Set<string>();
   for (const step of steps.slice(0, index + 1)) {
     for (const edge of flat.edges) {
       if (edge.target !== step.node.id || edge.source !== step.sources[edge.targetHandle!]) continue;
-      for (const id of (edge.data?.trace as string[] ?? [edge.id])) visitedEdges.add(id);
+      for (const id of (edge.data?.trace as string[] ?? [edge.id])) {
+        visitedEdges.add(id);
+        if (step === steps[index]) activeEdges.add(id);
+      }
     }
   }
   const unvisited = flat.nodes.filter(n => !steps.some(s => s.node.id === n.id));
@@ -149,7 +153,7 @@ export function DebugView({ graph, name, steps, errors, nodeTypes, initialIndex,
       if (last) { play(false); return; }
       move(over);
       const next = steps[over.index];
-      if (over.index === steps.length - 1 || next.status === "failed" || breakpoints.has(next.node.id)) play(false);
+      if (next.status === "failed" || breakpoints.has(next.node.id)) play(false);
     }, 850);
     return () => window.clearTimeout(timer);
   }, [playing, index, level, breakpoints, steps, all]);
@@ -173,8 +177,8 @@ export function DebugView({ graph, name, steps, errors, nodeTypes, initialIndex,
     const source = current.nodes.find(n => n.id === edge.source)!;
     const exec = ports(source.data).outputs.find(p => p.id === edge.sourceHandle)?.type === "exec";
     const used = visitedEdges.has(prefix + edge.id);
-    const active = used && edge.target === frame?.id;
-    return { ...edge, selected: false, animated: active,
+    const active = activeEdges.has(prefix + edge.id);
+    return { ...edge, selected: false, animated: playing && active,
       style: { stroke: !used ? "#393f50" : exec ? "#ffca91" : "#78b4ff", strokeWidth: active ? 3.5 : 2 } };
   });
 

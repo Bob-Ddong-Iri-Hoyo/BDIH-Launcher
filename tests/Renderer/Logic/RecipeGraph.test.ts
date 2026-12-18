@@ -79,7 +79,7 @@ describe("Storybook recipe graph", () => {
   it("skips file and API steps for unmatched app IDs and previews mock file contents on match", () => {
     const skipped = plan(advanced, {}, "steam:123");
     expect(skipped.skipped).toBe(1);
-    expect(skipped.steps.map(s => s.node.data.kind)).toEqual(["appStart", "condition", "launch"]);
+    expect(skipped.steps.map(s => s.node.data.kind)).toEqual(["appStart", "appInfo", "compare", "launch"]);
     const match = plan(advanced);
     expect(match.errors).toEqual([]);
     expect(match.steps.find(s => s.node.data.kind === "shell")?.detail).toContain("INPUT = fifo\n");

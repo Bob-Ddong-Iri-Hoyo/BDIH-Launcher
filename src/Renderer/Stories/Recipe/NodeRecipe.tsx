@@ -5,7 +5,7 @@ import {
   type NodeProps, type XYPosition,
 } from "@xyflow/react";
 import {
-  Bug, Zap, ScanSearch, ChevronDown, Database, Monitor, GitBranch, GitMerge, Split, Repeat2,
+  Gamepad2, Package, FileCode2, Bug, Zap, ScanSearch, ChevronDown, Database, Monitor, GitBranch, GitMerge, Split, Repeat2,
   Cpu, Route, Layers, ArrowRight, Box, Braces, Check, CheckCircle2, CircleAlert, Copy, Download,
   GripVertical, Link2Off, ListTree, MousePointer2, PanelLeft,
   PanelRight, Pencil, Play, Plus, Redo2, Search, SquareTerminal, Trash2,
@@ -14,14 +14,16 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./NodeRecipe.css";
 import { Choice, choiceList, PinEditor, InstanceValue, EnumEditor } from "./InterfaceEditor";
+import { PackageDialog, ScriptDialog } from "./RecipeFiles";
 import { DebugView } from "./DebugView";
 import { assignBlock, CategoryBlocks } from "./CategoryBlocks";
 import {
-  editable, customGraph, isInterface, syncEnums, catalog, compatible, connect, example, inputSource, makeNode, serialize, resultChoices, collapse, expand, ports, portTypes,
+  appFields, comparisons, stringOps, editable, customGraph, isInterface, syncEnums, catalog, compatible, connect, example, inputSource, makeNode, serialize, resultChoices, collapse, expand, ports, portTypes,
   allowed, events, flatten, inputTypes, pathRules, type RecipeType, type Graph, type Kind, type RecipeNode,
 } from "./graph";
 
-import { bottleGraph, discoveryGraph, hoyoGraph, customWineGraph, logicGraph, launches, launchGraph, builtinTemplates, graphicsGraph, type LaunchExample } from "./launchExamples";
+import { exampleApps, launchEntries, mergeApps, type AppRecord } from "./apps";
+import { registrationGraph, scriptGraph, bottleGraph, discoveryGraph, hoyoGraph, customWineGraph, logicGraph, launches, launchGraph, builtinTemplates, graphicsGraph, type LaunchExample } from "./launchExamples";
 import { downloadPath, bottleFields, bottleNames, builtinWine, customWine, defaultDXMT, graphicsOptions, wineOptions } from "./bottles";
 import type { ProcessPreview } from "./launchPreview";
 import { defaultApp, files, plan, searchFiles, type Scenario } from "./preview";
@@ -30,26 +32,29 @@ import { directories, options, sampleFiles } from "./inputs";
 import { matchesNode, templateCopy, suggestions, type Anchor, type Suggestion } from "./nodeMenu";
 
 const icons = {
-  appStart: Zap, bottleStart: Zap, installStart: Zap, create: Database, detect: ScanSearch, branch: Split, emit: ArrowRight, receive: Zap, switch: Split,
+  typescript: FileCode2, stringOp: FileText, between: Scissors, split: Split, parseJson: FileJson, getField: ListFilter,
+  appStart: Zap, bottleStart: Zap, installStart: Zap, create: Database, register: ScanSearch, branch: Split, emit: ArrowRight, receive: Zap, switch: Split,
   bottle: Database, wine: Cpu, graphics: Monitor, if: GitBranch, and: GitMerge, or: Split, for: Repeat2,
   runtime: Cpu, command: SquareTerminal, windows: Route, curl: Download, vulkan: Layers, customInput: ArrowRight, customOutput: ArrowLeft,
-  directory: FolderSearch, file: FileText, manifest: FileJson, condition: ListFilter, custom: Boxes, variable: Variable, constant: Box, prefix: Workflow, launch: Play, shell: SquareTerminal };
+  directory: FolderSearch, file: FileText, manifest: FileJson, appInfo: Gamepad2, compare: ListFilter, custom: Boxes, variable: Variable, constant: Box, prefix: Workflow, launch: Play, shell: SquareTerminal };
 const colors = {
-  appStart: "#ff9c79", bottleStart: "#ff9c79", installStart: "#ff9c79", create: "#6bdeca", detect: "#6bdeca", branch: "#ff92ac", emit: "#ffbb72", receive: "#ffbb72", switch: "#ff97b5",
+  typescript: "#6fdfca", stringOp: "#93b8ff", between: "#93b8ff", split: "#93b8ff", parseJson: "#93b8ff", getField: "#93b8ff",
+  appStart: "#ff9c79", bottleStart: "#ff9c79", installStart: "#ff9c79", create: "#6bdeca", register: "#6bdeca", branch: "#ff92ac", emit: "#ffbb72", receive: "#ffbb72", switch: "#ff97b5",
   bottle: "#6bdeca", wine: "#79afff", graphics: "#9cb5ff", if: "#ff92ac", and: "#ff92ac", or: "#ff92ac", for: "#ffb58a",
   runtime: "#79afff", command: "#6ec9ff", windows: "#efba7a", curl: "#67d5ae", vulkan: "#9cb5ff", customInput: "#dca2ff", customOutput: "#dca2ff",
-  directory: "#67d5ce", file: "#67d5ce", manifest: "#7ac7ff", condition: "#ff92ac", custom: "#dca2ff", variable: "#bd9aff", constant: "#5edbc2", prefix: "#79afff", launch: "#79afff", shell: "#f5b66e" };
+  directory: "#67d5ce", file: "#67d5ce", manifest: "#7ac7ff", appInfo: "#6bdeca", compare: "#ff92ac", custom: "#dca2ff", variable: "#bd9aff", constant: "#5edbc2", prefix: "#79afff", launch: "#79afff", shell: "#f5b66e" };
 const groups: [string, Kind[]][] = [
-  ["이벤트와 실행", ["appStart", "bottleStart", "installStart", "branch", "create", "launch", "detect", "emit", "receive", "switch"]],
-  ["데이터", ["bottle", "variable", "constant"]],
+  ["이벤트와 실행", ["appStart", "bottleStart", "installStart", "branch", "create", "launch", "register", "emit", "receive", "switch"]],
+  ["데이터", ["appInfo", "bottle", "variable", "constant"]],
+  ["문자열과 파싱", ["stringOp", "between", "split", "parseJson", "getField"]],
   ["실행 환경", ["wine", "graphics", "vulkan", "manifest", "prefix", "runtime"]],
-  ["조건과 반복", ["condition", "if", "and", "or", "for"]], ["파일", ["directory", "file", "curl"]],
-  ["실행 방식", ["command", "windows"]], ["사용자 정의", ["shell", "custom"]],
+  ["조건과 반복", ["compare", "if", "and", "or", "for"]], ["파일", ["directory", "file", "curl"]],
+  ["실행 방식", ["command", "windows"]], ["사용자 정의", ["typescript", "shell", "custom"]],
 ];
 const fit = { padding: 0.21, maxZoom: 1.15 };
 const transferType = "application/x-bdih-recipe-node";
 const selectors: Partial<Record<Kind, Record<string, string>>> = {
-  bottle: bottleFields, wine: wineOptions, graphics: graphicsOptions,
+  appInfo: appFields, compare: comparisons, stringOp: stringOps, bottle: bottleFields, wine: wineOptions, graphics: graphicsOptions,
 };
 const SelectValue = React.createContext<(id: string, value: string) => void>(() => {});
 const Results = React.createContext(new Map<string, string>());
@@ -69,9 +74,10 @@ function Card({ id, data, selected }: NodeProps<RecipeNode>) {
   const { inputs, outputs } = ports(data);
   const incoming = useNodeConnections({ handleType: "target" });
   const update = useUpdateNodeInternals();
-  React.useEffect(() => { update(id); }, [id, data.graph, data.pins, data.enumeration, data.inputType, data.resultOptions, data.value, update]);
+  React.useEffect(() => { update(id); }, [id, data.graph, data.script, data.pins, data.enumeration, data.inputType, data.resultOptions, data.value, update]);
   const linked = (port: string) => incoming.some(c => c.targetHandle === port);
   let summary = def.api ?? (value || def.description);
+  if (data.script) summary = data.script.id + ".ts";
   if (kind === "runtime") summary = "Wine · Graphics · 환경 변수";
   if (isInterface(kind)) summary = (data.pins?.length ?? 0) + "개 포트 · 클릭하여 정의";
   if (kind === "variable") summary = inputTypes[data.inputType ?? "string"] + " · " + value;
@@ -133,7 +139,7 @@ function Library({ add, templates, reuse, recipeType }: {
       {list.map(n => <button key={n.id} draggable onClick={() => reuse(n)}
         title={[n.data.description, n.data.tags].filter(Boolean).join(" · ")}
         onDragStart={e => { e.dataTransfer.setData(transferType, "template:" + n.id); e.dataTransfer.effectAllowed = "copy"; }}>
-        <Badge kind="custom" /><span><strong>{n.data.name}</strong><small>{n.data.description || "커스텀 노드 사본"}</small></span><Plus size={14} />
+        <Badge kind={n.data.kind} /><span><strong>{n.data.name}</strong><small>{n.data.description || "커스텀 노드 사본"}</small></span><Plus size={14} />
       </button>)}
     </section>;
   }
@@ -209,18 +215,23 @@ type InspectorProps = {
   close: () => void;
   openGroup: () => void;
   ungroup: () => void;
+  app: string;
+  apps: AppRecord[];
+  entries: RecipeNode[];
+  editScript: () => void;
   saveTemplate: () => void;
 };
 
-function Inspector({ node, graph, edit, checkpoint, duplicate, remove, unlink, close, openGroup, ungroup, saveTemplate }: InspectorProps) {
+function Inspector({ app, apps, entries, node, graph, edit, checkpoint, duplicate, remove, unlink, close, openGroup, ungroup, saveTemplate, editScript }: InspectorProps) {
   const { kind, name, value } = node.data;
   const def = catalog[kind];
   const { inputs, outputs } = ports(node.data);
-  const choices = kind === "if" ? portTypes
+  const choices = kind === "register" ? choiceList(entries.map(n => n.data.value.trim()), "실행 레시피 선택")
+    : kind === "if" ? portTypes
     : kind === "variable" && node.data.inputType === "select" ? choiceList(options(node.data), "기본값 선택")
     : selectors[kind];
-  const preview = (selectors[kind] || ["if", "and", "or", "for", "manifest", "variable", "curl", "vulkan"].includes(kind))
-    ? plan(graph, {}, undefined, node.id) : undefined;
+  const preview = (selectors[kind] || ["typescript", "between", "split", "parseJson", "getField", "if", "and", "or", "for", "manifest", "variable", "curl", "vulkan"].includes(kind))
+    ? plan(graph, {}, app, node.id, { apps }) : undefined;
   const document = preview?.documents.get(node.id);
   const linkedValue = (kind === "shell" || kind === "file" || kind === "directory")
     && inputSource(graph, node.id, kind === "shell" ? "file" : kind === "file" ? "path" : "pattern");
@@ -235,7 +246,14 @@ function Inspector({ node, graph, edit, checkpoint, duplicate, remove, unlink, c
         <button onClick={ungroup}><Ungroup size={15} />묶음 해제</button>
       </div>}
       {isInterface(kind) && <PinEditor {...{ node, graph, checkpoint, edit }} />}
-      {node.data.graph && <details className="nr-save">
+      {node.data.script && <>
+        <div className="nr-actions"><button onClick={editScript}><FileCode2 size={15} />TS 작성 · 가져오기</button></div>
+        <label>SDK 노드 ID<code>{node.data.script.id}</code></label>
+        <p>{node.data.script.category} · {node.data.script.permissions.join(", ") || "권한 요청 없음"}</p>
+      </>}
+      {kind === "between" && <label>끝 구분자<input value={node.data.delimiter ?? '"'} onFocus={checkpoint}
+        onChange={e => edit({ delimiter: e.target.value })} /></label>}
+      {(node.data.graph || node.data.script) && <details className="nr-save">
         <summary>내 템플릿으로 저장</summary>
         <p>{node.data.origin && "원본 · " + node.data.origin + " / "}현재 이름과 설정을 이 스토리에서 재사용합니다.</p>
         <label>한 줄 설명<input value={node.data.description ?? ""} onFocus={checkpoint} onChange={e => edit({ description: e.target.value })} /></label>
@@ -258,8 +276,8 @@ function Inspector({ node, graph, edit, checkpoint, duplicate, remove, unlink, c
           change={v => { checkpoint(); edit({ pathRule: v as keyof typeof pathRules }); }} /></label>}
       </>}
       {kind === "bottle" && <label>예제 Bottle
-        <Choice label="예제 Bottle" choices={bottleNames} value={node.data.bottleId ?? "steam-main"}
-          change={v => { checkpoint(); edit({ bottleId: v }); }} />
+        <Choice label="예제 Bottle" choices={{ "": "등록 앱의 Bottle · 기본 Steam", ...bottleNames }} value={node.data.bottleId ?? ""}
+          change={v => { checkpoint(); edit({ bottleId: v || undefined }); }} />
       </label>}
       {def.valueLabel && !(kind === "switch" && node.data.enumeration) && (
         <label>{def.valueLabel}
@@ -333,12 +351,14 @@ function Inspector({ node, graph, edit, checkpoint, duplicate, remove, unlink, c
         <details><summary>예제 파일</summary>{Object.keys(files).map(path =>
           <button key={path} onClick={() => { checkpoint(); edit({ value: path }); }}>{path}</button>)}</details>
       </>}
-      {kind === "detect" && <>
-        <label>인식할 파일 이름<input value={node.data.executableName ?? ""} placeholder="모든 .exe 파일"
-          onFocus={checkpoint} onChange={e => edit({ executableName: e.target.value })} /></label>
-        <p>설치 감지 이벤트에서 파일 이름이 일치할 때만 앱 등록 후보를 표시합니다.</p>
-      </>}
-      {kind === "condition" && <p>앱 실행의 적용 조건에 연결하세요. 미리보기에서 현재 앱 ID를 바꿀 수 있습니다.</p>}
+      {kind === "register" && <p>연결한 Bottle과 고유 키로 앱을 구분합니다. 키와 이름을 비우면 파일 경로와 파일 이름을 사용합니다. 앱 시작 노드에 실행 레시피 ID를 먼저 지정하세요.</p>}
+      {kind === "appStart" && <p>앱을 등록할 때 이 ID를 선택하면 해당 앱의 실행 요청이 여기에서 시작됩니다. 비우면 직접 실행용으로 사용합니다.</p>}
+      {kind === "getField" && <label className="nr-check"><input type="checkbox" checked={node.data.inputType === "path"}
+        onChange={e => { checkpoint(); edit({ inputType: e.target.checked ? "path" : "string" }); }} />기존 파일 경로로 읽기</label>}
+      {kind === "appInfo" && <p>실행 요청의 등록 정보를 읽습니다. 메타데이터는 필드 읽기 노드에 연결하세요.</p>}
+      {kind === "compare" && inputs.length === 2 && !inputSource(graph, node.id, "right") &&
+        <label>값 B · 직접 입력<input value={node.data.operand ?? ""} onFocus={checkpoint}
+          onChange={e => edit({ operand: e.target.value })} /></label>}
       {inputs.length > 0 && <section>
         <h3>입력 연결</h3>
         {inputs.map(port => {
@@ -347,8 +367,8 @@ function Inspector({ node, graph, edit, checkpoint, duplicate, remove, unlink, c
             <small>{port.label}{port.optional && " · 선택"}</small>
             {source ? <div><i style={{ background: colors[source.data.kind] }} />{source.data.name}
               <button title={port.label + " 연결 해제"} onClick={() => unlink(port.id)}><Link2Off size={14} /></button>
-            </div> : node.data.graph && editable(port) ? null : <p>{port.optional ? "연결 안 됨" : "연결 필요"}</p>}
-            {node.data.graph && editable(port) && <InstanceValue {...{ graph, node, edit, checkpoint }} pin={port} />}
+            </div> : (node.data.graph || node.data.script) && editable(port) ? null : <p>{port.optional ? "연결 안 됨" : "연결 필요"}</p>}
+            {(node.data.graph || node.data.script) && editable(port) && <InstanceValue {...{ graph, node, edit, checkpoint }} pin={port} />}
           </div>;
         })}
       </section>}
@@ -380,16 +400,26 @@ function ProcessSummary({ process }: { process: ProcessPreview }) {
   </section>;
 }
 
-function Preview({ graph, name, json, debug, close, breakpoints, setBreakpoints }: {
+function choiceListApps(registry: AppRecord[], flat: Graph) {
+  const keys = flat.nodes.filter(n => n.data.kind === "appStart").map(n => n.data.value.trim());
+  return Object.fromEntries([["", "앱 선택 안 함"], ...registry.map(a =>
+    [a.id, a.name + " · " + a.bottle + (keys.includes("") || keys.includes(a.recipe) ? "" : " · 다른 레시피")])]);
+}
+
+function Preview({ apps, register, selectedApp, graph, name, json, debug, close, breakpoints, setBreakpoints }: {
+  apps: AppRecord[]; register: (entry: AppRecord) => void; selectedApp: string;
   graph: Graph; name: string; json: boolean; debug: boolean; close: () => void;
   breakpoints: Set<string>; setBreakpoints: (ids: Set<string>) => void;
 }) {
   const [debugIndex, inspectStep] = useState<number | null>(debug ? 0 : null);
+  const eventScroll = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [app, setApp] = useState(() => defaultApp(graph));
+  const [app, setApp] = useState(selectedApp);
+  const registry = mergeApps(exampleApps, apps);
+  const current = registry.find(a => a.id === app);
   const [scenario, setScenario] = useState<Scenario>(() => flatten(graph).nodes.some(n => n.data.kind === "installStart")
     ? { event: "installStart" } : {});
-  const { steps, errors, unused, skipped, processes, drafts, candidates, event } = plan(graph, values, app, undefined, scenario);
+  const { steps, errors, unused, skipped, processes, drafts, candidates, event } = plan(graph, values, app, undefined, { ...scenario, apps });
   const flat = flatten(graph);
   const starts = flat.nodes.filter(n => n.data.kind in events);
   const resultNodes = flat.nodes.filter(n => n.data.kind === "launch" && resultChoices(n.data).length);
@@ -403,30 +433,34 @@ function Preview({ graph, name, json, debug, close, breakpoints, setBreakpoints 
   return (
     <div className="nr-overlay" onClick={e => { if (e.target === e.currentTarget) close(); }}
       onKeyDown={e => { if (e.key === "Escape" && !document.querySelector('[role="listbox"]')) close(); }}>
-    <dialog open className="nr-dialog" aria-label={json ? "레시피 JSON" : "실행 미리보기"}>
+    <dialog ref={eventScroll} open className="nr-dialog" aria-label={json ? "레시피 JSON" : "실행 미리보기"}>
       <div>
         <h2>{json ? <Braces /> : <ListTree />}{json ? "레시피 JSON" : "실행 미리보기"}
           <button autoFocus title="닫기" onClick={close}><X size={18} /></button>
         </h2>
-        <p>{name} · {json ? "현재 노드와 연결 정보를 내보냅니다." : "예제 경로와 설정을 사용합니다. 실제로 실행하지 않습니다."}</p>
+        <p>{name} · {json ? "그래프 원본입니다. 다시 가져올 파일은 패키지 메뉴에서 내보내세요." : "예제 경로와 설정을 사용합니다. 실제로 실행하지 않습니다."}</p>
         {!json && graph.recipeType === "app" && <p>Wine과 Graphics 설정은 이번 실행에만 적용되며 Bottle 기본값은 유지됩니다.</p>}
         {json ? <pre>{content}</pre> : <>
-          {starts.length > 1 && <label>시작 이벤트<Choice label="시작 이벤트" value={event}
+          {new Set(starts.map(n => n.data.kind)).size > 1 && <label>시작 이벤트<Choice label="시작 이벤트" value={event}
             choices={Object.fromEntries(starts.map(n => [n.data.kind, n.data.name]))}
             change={v => setScenario({ ...scenario, event: v as Scenario["event"] })} /></label>}
-          {shared && <label>공유 Bottle<Choice label="공유 Bottle" choices={bottleNames} value={scenario.bottleId ?? shared.data.bottleId ?? "steam-main"}
+          {shared && <label>공유 Bottle<Choice label="공유 Bottle" choices={bottleNames} value={scenario.bottleId ?? shared.data.bottleId ?? current?.bottle ?? "steam-main"}
             change={v => setScenario({ ...scenario, bottleId: v })} /></label>}
           {resultNodes.map(n => <label key={n.id}>{n.data.name} · Result
             <Choice label="실행 결과" choices={choiceList(resultChoices(n.data), "결과 없음")}
               value={values[n.id] ?? resultChoices(n.data)[0]} change={v => setValues({ ...values, [n.id]: v })} />
           </label>)}
-          {steps.some(s => s.node.data.kind === "condition") && <label>현재 앱 ID
-            <input value={app} onChange={e => setApp(e.target.value)} />
-          </label>}
-          {skipped > 0 && <p>적용 조건이 맞지 않아 앱 실행 {skipped}개를 건너뜁니다.</p>}
+          {event === "appStart" && <>
+            <label>등록 앱<Choice label="등록 앱" value={app} change={setApp} choices={choiceListApps(registry, flat)} /></label>
+            {current && <details className="nr-record"><summary>{current.bottle} · {current.recipe}</summary>
+              <pre>{JSON.stringify(current, null, 2)}</pre></details>}
+            {!current && starts.some(n => n.data.kind === "appStart" && n.data.value) &&
+              <p>먼저 탐색 요청에서 앱을 등록하거나 기존 앱을 선택하세요.</p>}
+          </>}
+          {skipped > 0 && <p>{event === "installStart" ? "조건과 일치하는 등록 후보가 없습니다." : "실행 레시피 또는 조건이 맞지 않아 실행을 건너뛰었습니다."}</p>}
           {variables.map(n => <label key={n.id}>{n.data.name}
             {n.data.kind === "bottle"
-              ? <Choice label={n.data.name} choices={bottleNames} value={values[n.id] ?? n.data.bottleId ?? "steam-main"}
+              ? <Choice label={n.data.name} choices={bottleNames} value={values[n.id] ?? n.data.bottleId ?? (event === "appStart" ? current?.bottle : undefined) ?? "steam-main"}
                   change={v => setValues({ ...values, [n.id]: v })} />
               : n.data.inputType === "select" ? <Choice label={n.data.name} value={values[n.id] ?? n.data.value}
                   choices={choiceList(options(n.data), "선택하세요")} change={v => setValues({ ...values, [n.id]: v })} /> : <>
@@ -448,8 +482,17 @@ function Preview({ graph, name, json, debug, close, breakpoints, setBreakpoints 
             <h3>Bottle 생성 계획<span>{d.graphics}</span></h3><strong>{d.name}</strong><code>{d.path}<br />{d.wine}</code>
             {d.configuration && <pre>{JSON.stringify(d.configuration, null, 2)}</pre>}
           </section>)}
-          {!errors.length && candidates.map(c => <section className="nr-process" key={c.app}>
-            <h3>앱 등록 후보<span>{c.bottle}</span></h3><strong>{c.app}</strong><code>{c.path}</code>
+          {!errors.length && candidates.map(c => <section className="nr-process" key={c.id}>
+            <h3>앱 등록 후보<span>{c.bottle}</span></h3>
+            <strong>{c.name} → {c.recipe}</strong><code>{c.path}</code>
+            <p>고유 키 · {c.key}</p><code>{JSON.stringify(c.metadata)}</code>
+            <button className="nr-primary" onClick={() => {
+              register(c);
+              setApp(c.id);
+              setScenario({ event: "appStart" });
+              eventScroll.current?.scrollTo({ top: 0 });
+            }}><Check size={15} />{registry.some(a => a.id === c.id) ? "갱신" : "등록"} 후 실행 미리보기</button>
+            <p>현재 스토리에서만 유지됩니다.</p>
           </section>)}
           {!errors.length && processes.map((process, i) => <ProcessSummary key={i} process={process} />)}
           {!errors.length && steps.map(({ node, detail }, i) => (
@@ -461,7 +504,7 @@ function Preview({ graph, name, json, debug, close, breakpoints, setBreakpoints 
         </>}
         <footer>
           {json && <a className="nr-primary" download={(name || "recipe") + ".json"}
-            href={"data:application/json;charset=utf-8," + encodeURIComponent(content)}><Download size={15} />JSON 저장</a>}
+            href={"data:application/json;charset=utf-8," + encodeURIComponent(content)}><Download size={15} />그래프 JSON 저장</a>}
           <button onClick={close}><Check size={15} />확인</button>
         </footer>
       </div>
@@ -475,33 +518,33 @@ function Zoom() {
   return <span className="nr-zoom">{Math.round(zoom * 100)}%</span>;
 }
 
-type Mode = { debug?: boolean; blank?: boolean; sample?: LaunchExample; demo?: "graphics" | "hoyo" | "wine" | "logic" | "bottle" | "discovery" };
-type InnerEdit = { node: RecipeNode; save: (graph: Graph, name: string) => void; cancel: () => void };
+type Mode = { debug?: boolean; blank?: boolean; sample?: LaunchExample; demo?: "register" | "script" | "graphics" | "hoyo" | "wine" | "logic" | "bottle" | "discovery" };
+type InnerEdit = { entries: RecipeNode[]; node: RecipeNode; save: (graph: Graph, name: string) => void; cancel: () => void };
 
 function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: InnerEdit }) {
   const flow = useReactFlow<RecipeNode>();
   const canvas = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLInputElement>(null);
-  const [initial] = useState(() => inner?.node.data.graph ?? (demo === "graphics" ? graphicsGraph() : demo === "hoyo" ? hoyoGraph() : demo === "bottle" ? bottleGraph()
+  const [initial] = useState(() => inner?.node.data.graph ?? (demo === "register" ? registrationGraph() : demo === "script" ? scriptGraph() : demo === "graphics" ? graphicsGraph() : demo === "hoyo" ? hoyoGraph() : demo === "bottle" ? bottleGraph()
     : demo === "discovery" ? discoveryGraph() : demo === "wine" ? customWineGraph() : demo === "logic" ? logicGraph()
     : sample ? launchGraph(sample) : example));
-  const [name, rename] = useState(inner?.node.data.name ?? (demo === "graphics" ? "DXVK + MoltenVK" : demo === "hoyo" ? "HoYoPlay 게임 분기" : demo === "bottle" ? "기본 Bottle"
-    : demo === "discovery" ? "원신 설치 감지와 실행" : demo === "wine" ? "커스텀 Wine · 원신" : demo === "logic" ? "조건 분기와 반복"
+  const [name, rename] = useState(inner?.node.data.name ?? (demo === "register" ? "앱 등록과 실행" : demo === "script" ? "Steam · TS 필드 추출" : demo === "graphics" ? "DXVK + MoltenVK" : demo === "hoyo" ? "HoYoPlay 게임 분기" : demo === "bottle" ? "기본 Bottle"
+    : demo === "discovery" ? "원신 탐색과 실행" : demo === "wine" ? "커스텀 Wine · 원신" : demo === "logic" ? "조건 분기와 반복"
     : blank ? "새 레시피" : sample ? launches[sample].label + " 실행" : "Steam 실행"));
   const [editing, setEditing] = useState<RecipeNode>();
   const [templates, setTemplates] = React.useContext(TemplateStore)!;
-  const defaults = React.useMemo(() => builtinTemplates(initial.recipeType), [initial.recipeType]);
   const [graph, set] = useState<Graph>(() => blank ? { recipeType: initial.recipeType, nodes: [], edges: [] } : {
-    ...initial, nodes: initial.nodes.map(n => ({ ...n, selected: n.id === (inner ? "@in" : demo === "graphics" ? "package" : demo === "hoyo" ? "route" : demo === "bottle" ? "path" : demo === "discovery" ? "candidate" : demo === "wine" ? "bottle" : demo === "logic" ? "choose"
+    ...initial, nodes: initial.nodes.map(n => ({ ...n, selected: n.id === (inner ? "@in" : demo === "register" ? "register" : demo === "script" ? "reader" : demo === "graphics" ? "package" : demo === "hoyo" ? "route" : demo === "bottle" ? "path" : demo === "discovery" ? "candidate" : demo === "wine" ? "bottle" : demo === "logic" ? "choose"
       : sample ? "route" : "run") })),
   });
+  const defaults = React.useMemo(() => builtinTemplates(graph.recipeType), [graph.recipeType]);
   const [library, showLibrary] = useState(window.innerWidth > 760);
   const sequence = useRef(0);
   const [inspector, inspect] = useState(!blank && window.innerWidth >= (demo === "logic" ? 1380 : 1160));
   const [breakpoints, setBreakpoints] = useState(new Set<string>());
-  const [modal, show] = useState<"json" | "plan" | "debug" | null>(debug ? "debug" : null);
-  const [past, setPast] = useState<Graph[]>([]);
-  const [future, setFuture] = useState<Graph[]>([]);
+  const [modal, show] = useState<"script" | "package" | "json" | "plan" | "debug" | null>(debug ? "debug" : null);
+  const [past, setPast] = useState<{graph: Graph; name: string}[]>([]);
+  const [future, setFuture] = useState<typeof past>([]);
   const [hint, setHint] = useState("");
   const [menu, setMenu] = useState<MenuPosition>();
   function popup(x: number, y: number, anchor?: Anchor) {
@@ -512,11 +555,14 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
       screen: { x: Math.max(6, Math.min(x - rect.left, rect.width - 304)), y: Math.max(6, Math.min(y - rect.top, rect.height - 390)) },
     });
   }
-  const savedNodes = [...templates, ...defaults];
+  const savedNodes = [...templates.filter(t => !t.data.graph || t.data.graph.recipeType === graph.recipeType), ...defaults];
   const selection = graph.nodes.filter(n => n.selected);
   const selected = selection.length === 1 ? selection[0] : undefined;
   const selectedEdge = graph.edges.find(e => e.selected);
-  const { errors, results } = plan(graph);
+  const [apps, setApps] = useState<AppRecord[]>([]);
+  const selectedApp = apps.at(-1)?.id ?? defaultApp(graph);
+  const entries = inner?.entries ?? launchEntries(graph);
+  const { errors, results } = plan(graph, {}, selectedApp, undefined, { apps });
 
   // Keep the graph visible when a docked panel opens or the Storybook viewport changes.
   React.useEffect(() => {
@@ -531,7 +577,7 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
   }, [flow, editing]);
 
   function checkpoint() {
-    setPast(history => [...history.slice(-49), graph]);
+    setPast(history => [...history.slice(-49), {graph, name}]);
     setFuture([]);
   }
   function commit(next: Graph) {
@@ -542,9 +588,11 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
   function restore(undo: boolean) {
     const from = undo ? past : future;
     if (!from.length) return;
-    (undo ? setFuture : setPast)(history => [...history, graph]);
+    (undo ? setFuture : setPast)(history => [...history, {graph, name}]);
     (undo ? setPast : setFuture)(from.slice(0, -1));
-    set(from[from.length - 1]);
+    const entry = from[from.length - 1];
+    set(entry.graph);
+    rename(entry.name);
     setHint("");
   }
   function nextId() {
@@ -582,7 +630,7 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
   function editNode(node: RecipeNode, patch: Partial<RecipeNode["data"]>) {
     const next = { ...graph, nodes: graph.nodes.map(n => n.id === node.id ? { ...n, data: { ...n.data, ...patch } } : n) };
     if ("enumeration" in patch || patch.pins) syncEnums(graph, next, node.id);
-    if ("enumeration" in patch || patch.pins || (["if", "switch"].includes(node.data.kind) && patch.value !== undefined) || patch.inputType || patch.resultOptions !== undefined) {
+    if (patch.script || "enumeration" in patch || patch.pins || (["if", "switch", "compare", "appInfo"].includes(node.data.kind) && patch.value !== undefined) || patch.inputType || patch.resultOptions !== undefined) {
       next.edges = graph.edges.filter(e => compatible(next, e));
       if (next.edges.length < graph.edges.length) setHint("포트 유형과 맞지 않는 연결을 해제했습니다. 실행 취소로 복원할 수 있습니다.");
     }
@@ -635,7 +683,7 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
 
   if (editing) {
     return <ReactFlowProvider><Editor inner={{
-      node: editing,
+      entries, node: editing,
       cancel: () => setEditing(undefined),
       save: (updated, label) => {
         const node = { ...editing, data: { ...editing.data, graph: updated, name: label } };
@@ -683,6 +731,7 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
           <button title="실행 취소" disabled={!past.length} onClick={() => restore(true)}><Undo2 /></button>
           <button title="다시 실행" disabled={!future.length} onClick={() => restore(false)}><Redo2 /></button>
           <i />
+          {!inner && <button title="레시피 패키지" className="nr-json" onClick={() => show("package")}><Package /><span>패키지</span></button>}
           <button title="JSON 보기" className="nr-json" onClick={() => show("json")}><Braces /><span>JSON</span></button>
           {!inner && <button title="디버그" className="nr-json" onClick={() => show("debug")}><Bug /><span>디버그</span></button>}
           {inner ? <button className="nr-primary" title="저장하고 돌아가기" disabled={!graph.nodes.length}
@@ -691,7 +740,7 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
         </div>
       </header>
       <div className="nr-workspace">
-        {library && <Library recipeType={graph.recipeType} add={add} templates={savedNodes} reuse={n => add("custom", undefined, n)} />}
+        {library && <Library recipeType={graph.recipeType} add={add} templates={savedNodes} reuse={n => add(n.data.kind, undefined, n)} />}
         <div className="nr-canvas" ref={canvas}
           onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
           onDrop={e => {
@@ -700,23 +749,25 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
             const pt = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
             const position = { x: pt.x - 112, y: pt.y - 30 };
             const template = savedNodes.find(n => "template:" + n.id === kind);
-            if (template) add("custom", position, template);
+            if (template) add(template.data.kind, position, template);
             else if (Object.hasOwn(catalog, kind)) add(kind, position);
           }}>
-          <SelectValue.Provider value={(id, value) => commit({ ...graph, nodes: graph.nodes.map(n =>
-            n.id === id ? { ...n, data: { ...n.data, value } } : n) })}>
+          <SelectValue.Provider value={(id, value) => {
+            const node = graph.nodes.find(n => n.id === id);
+            if (node) { checkpoint(); editNode(node, { value }); }
+          }}>
           <Results.Provider value={results}>
           <ReactFlow<RecipeNode> nodes={graph.nodes} nodeTypes={nodeTypes} colorMode="dark"
             edges={graph.edges.map(edge => {
               const from = graph.nodes.find(n => n.id === edge.source);
               const exec = from && ports(from.data).outputs.find(p => p.id === edge.sourceHandle)?.type === "exec";
-              return { ...edge, animated: exec, style: { stroke: exec ? "#ffca91" : from && colors[from.data.kind],
+              return { ...edge, animated: false, style: { stroke: exec ? "#ffca91" : from && colors[from.data.kind],
                 strokeWidth: edge.selected ? 5 : exec ? 3 : 2.2 } };
             })}
             fitView fitViewOptions={fit} minZoom={0.2} maxZoom={2} multiSelectionKeyCode={["Shift", "Meta", "Control"]} deleteKeyCode={modal || menu ? null : ["Backspace", "Delete"]}
             onEdgeDoubleClick={(_, edge) => disconnect(edge.id)}
             onEdgeContextMenu={(event, edge) => { event.preventDefault(); disconnect(edge.id); }}
-            onNodeDoubleClick={(_, node) => { if (node.data.graph) setEditing(node); }}
+            onNodeDoubleClick={(_, node) => { if (node.data.graph) setEditing(node); else if (node.data.script) show("script"); }}
             onNodeContextMenu={(event, node) => {
               const handle = (event.target as Element).closest(".react-flow__handle");
               if (!handle) return;
@@ -794,8 +845,9 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
           {graph.nodes.length > 0 && <div className="nr-guide">우클릭으로 추가 · 포트를 빈 곳에 끌어 연결 · 더블클릭으로 끊기</div>}
           {hint && <div className="nr-hint" role="status">{hint}</div>}
         </div>
-        {inspector && (selected ? <Inspector key={selected.id} graph={graph} node={selected} checkpoint={checkpoint}
+        {inspector && (selected ? <Inspector app={selectedApp} apps={apps} entries={entries} key={selected.id} graph={graph} node={selected} checkpoint={checkpoint}
           edit={patch => editNode(selected, patch)}
+          editScript={() => show("script")}
           saveTemplate={() => saveTemplate(selected)}
           openGroup={() => setEditing(selected)}
           ungroup={() => { commit(expand(graph, selected)); inspect(false); requestAnimationFrame(() => void flow.fitView(fit)); }}
@@ -806,7 +858,25 @@ function Editor({ blank = false, sample, demo, inner, debug }: Mode & { inner?: 
         /> : <aside className="nr-inspector"><h2>노드 속성<button title="속성 닫기" onClick={() => inspect(false)}><X size={17} /></button></h2>
           <p>캔버스에서 편집할 노드를 선택하세요.</p></aside>)}
       </div>
-      {modal && <Preview breakpoints={breakpoints} setBreakpoints={setBreakpoints} graph={graph} name={name} json={modal === "json"} debug={modal === "debug"} close={() => show(null)} />}
+      {modal === "package" && <PackageDialog graph={graph} name={name} close={() => show(null)} load={next => {
+        commit(next.graph);
+        rename(next.name);
+        setBreakpoints(new Set());
+        setApps([]);
+        inspect(false);
+        show(null);
+        requestAnimationFrame(() => void flow.fitView(fit));
+      }} />}
+      {modal === "script" && selected?.data.script && <ScriptDialog script={selected.data.script} close={() => show(null)}
+        apply={script => {
+          checkpoint();
+          const args = Object.fromEntries(Object.entries(selected.data.args ?? {}).filter(([key]) =>
+            script.inputs.some(pin => pin.id === key && pin.type === selected.data.script?.inputs.find(old => old.id === key)?.type)));
+          editNode(selected, { script, args, name: script.name, tags: script.tags.join(" "), description: script.category + " · TypeScript" });
+          show(null);
+        }} />}
+      {(modal === "debug" || modal === "plan" || modal === "json") && <Preview apps={apps} selectedApp={selectedApp}
+        register={entry => setApps(old => [...old.filter(a => a.id !== entry.id), entry])} breakpoints={breakpoints} setBreakpoints={setBreakpoints} graph={graph} name={name} json={modal === "json"} debug={modal === "debug"} close={() => show(null)} />}
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { parseScript, sampleSource } from "./script";
 import { customGraph, collapse, connect, expand, makeNode, type Graph, type Kind, type RecipeNode } from "./graph";
 import { bottleRoot, builtinWine, customWine } from "./bottles";
 
@@ -39,6 +40,11 @@ export const launches = {
   },
 } satisfies Record<string, Fixture>;
 export type LaunchExample = keyof typeof launches;
+
+export const recipeIds: Record<LaunchExample, string> = {
+  steam: "steam.client", eternalReturn: "steam.game", hoyoplay: "hoyo.launcher",
+  genshin: "hoyo.genshin", hsr: "hoyo.starrail", zzz: "hoyo.zenless",
+};
 
 function node(kind: Kind, id: string, x: number, y: number, name: string, value?: string) {
   const n = makeNode(kind, id, { x, y }, name);
@@ -103,8 +109,14 @@ function wineSettings(preset: Preset) {
   return JSON.stringify(settings, null, 2);
 }
 
-export function launchGraph(key: LaunchExample): Graph {
-  const { label, app, preset, route, exe, gameId }: Fixture = launches[key];
+function comparison(id: string, x: number, y: number, label: string, operand: string) {
+  const n = node("compare", id, x, y, label);
+  n.data.operand = operand;
+  return n;
+}
+
+export function launchGraph(key: LaunchExample, readMetadata = true): Graph {
+  const { label, app, preset, route, gameId }: Fixture = launches[key];
   const folder = presets[preset].prefix;
   const routeName = {
     steam: gameId ? "Steam 게임 실행" : "Steam 클라이언트",
@@ -113,14 +125,13 @@ export function launchGraph(key: LaunchExample): Graph {
   const graph: Graph = {
     recipeType: "app",
     nodes: [
-      node("appStart", "event", 315, -185, "앱 시작"),
-      node("condition", "when", 315, 0, "대상 앱", app),
+      node("appStart", "event", 315, 0, "앱 시작", recipeIds[key]),
       node("bottle", "bottle", 0, 192, "Bottle 정보"),
       node("prefix", "prefix", 315, 192, "Prefix", folder),
       node("wine", "wine", 315, 388, "Wine"),
       node("graphics", "graphics", 315, 649, "Graphics"),
       node("runtime", "bind", 645, 342, presets[preset].label, wineSettings(preset)),
-      node("constant", "exe", 0, 486, exe.split(/[\\/]/).at(-1)!, exe),
+      node("appInfo", "exe", 0, 430, "앱 정보", "path"),
       commandTemplate(route, routeName, gameId),
       node("launch", "run", 640, 100, label + " 실행"),
     ],
@@ -129,11 +140,16 @@ export function launchGraph(key: LaunchExample): Graph {
       connect("bottle", "prefix", "bottle"), connect("prefix", "bind", "prefix"),
       connect("bottle", "wine", "bottle"), connect("bottle", "graphics", "bottle"),
       connect("wine", "bind", "wine"), connect("graphics", "bind", "graphics"),
-      connect("when", "run", "when"), connect("bind", "run", "prefix"),
+      connect("bind", "run", "prefix"),
       connect("exe", "route", "exe"), connect("route", "run", "executable"),
     ],
   };
-  graph.nodes.find(n => n.id === "bottle")!.data.bottleId = preset === "steam" ? "steam-main" : "hoyo-main";
+  graph.previewApp = app;
+  if (gameId && readMetadata) {
+    graph.nodes.push(node("appInfo", "meta", -310, 665, "앱 정보", "metadata"),
+      node("getField", "appId", 0, 665, "Steam AppID", "steamAppId"));
+    graph.edges.push(connect("meta", "appId", "data"), connect("appId", "route", "appId"));
+  }
   if (route === "jadeite") {
     graph.nodes.push(node("constant", "loader", 0, 677, "Jadeite v5.0.1",
       "/Users/demo/Library/Application Support/BDIH Launcher/dependencies/jadeite/v5.0.1/jadeite.exe"));
@@ -145,11 +161,40 @@ export function launchGraph(key: LaunchExample): Graph {
   return grouped;
 }
 
+function steamFields() {
+  const script = parseScript(sampleSource);
+  const reader = node("typescript", "reader", 0, 525, script.name);
+  reader.data.script = script;
+  return reader;
+}
+
+export function scriptGraph(): Graph {
+  const graph = launchGraph("eternalReturn", false);
+  const positions: Record<string, [number, number]> = {
+    bottle: [0, 80], environment: [315, 80], event: [630, 5],
+    exe: [315, 300], route: [630, 350], run: [950, 110],
+  };
+  for (const n of graph.nodes) {
+    const [x, y] = positions[n.id];
+    n.position = { x, y };
+  }
+  const reader = steamFields();
+  const field = node("getField", "filePath", -315, 300, "매니페스트 경로", "manifest");
+  field.data.inputType = "path";
+  graph.nodes.push(node("appInfo", "meta", -315, 80, "앱 정보", "metadata"), field,
+    node("file", "manifest", -315, 525, "설치 정보"), reader,
+    node("stringOp", "normalize", 315, 525, "AppID 정리"));
+  graph.edges.push(connect("meta", "filePath", "data"), connect("filePath", "manifest", "path"),
+    connect("manifest", "reader", "content", "content"), connect("reader", "normalize", "text", "appId"),
+    connect("normalize", "route", "appId"));
+  return graph;
+}
+
 export function customWineGraph(): Graph {
   const graph = launchGraph("genshin");
   const open = expand(graph, graph.nodes.find(n => n.id === "environment")!);
   const positions: Record<string, [number, number]> = {
-    event: [620, -190], bottle: [0, 210], when: [620, 0], run: [930, 150], exe: [310, 678], route: [620, 678],
+    event: [620, 0], bottle: [0, 210], run: [930, 150], exe: [310, 678], route: [620, 678],
     environment_prefix: [310, 0], environment_wine: [310, 193], environment_graphics: [310, 475],
     environment_bind: [620, 253],
   };
@@ -162,13 +207,16 @@ export function customWineGraph(): Graph {
 }
 
 export function logicGraph(): Graph {
+  const start = node("appStart", "event", 600, -163, "앱 시작");
   return {
+    previewApp: "steam",
     recipeType: "app",
     nodes: [
-      node("appStart", "event", 600, -163, "앱 시작"),
+      start,
       node("branch", "branch", 900, -105, "Branch"),
-      node("condition", "steam", 0, -75, "Steam", "steam"),
-      node("condition", "er", 0, 110, "이터널 리턴", "steam:1049590"),
+      node("appInfo", "info", -310, 25, "앱 정보", "recipe"),
+      comparison("steam", 0, -110, "Steam 클라이언트", recipeIds.steam),
+      comparison("er", 0, 110, "Steam 게임", recipeIds.eternalReturn),
       node("or", "supported", 300, -75, "Or"),
       node("variable", "enabled", 300, 144, "레시피 사용", "true"),
       node("and", "enabledApp", 600, 48, "And"),
@@ -183,6 +231,7 @@ export function logicGraph(): Graph {
       node("launch", "run", 1200, 308, "Steam 실행"),
     ],
     edges: [
+      connect("info", "steam", "left"), connect("info", "er", "left"),
       connect("steam", "supported", "a"), connect("er", "supported", "b"),
       connect("supported", "enabledApp", "a"), connect("enabled", "enabledApp", "b"),
       connect("event", "branch", "exec"), connect("enabledApp", "branch", "when"),
@@ -216,13 +265,61 @@ export function bottleGraph(): Graph {
 
 export function discoveryGraph(): Graph {
   const graph = launchGraph("genshin");
-  const path = graph.nodes.find(n => n.id === "exe")!;
-  path.data = { ...path.data, kind: "variable", name: "설치된 게임 경로", inputType: "path", pathRule: "file" };
-  const candidate = node("detect", "candidate", 315, 714, "원신 등록 후보");
-  candidate.data.executableName = "GenshinImpact.exe";
-  graph.nodes.push(node("installStart", "installedEvent", 0, 714, "설치 감지"), candidate);
-  graph.edges.push(connect("installedEvent", "candidate", "exec"), connect("bottle", "candidate", "bottle"),
-    connect("exe", "candidate", "path"));
+  const owner = node("bottle", "owner", 0, 1120, "등록할 Bottle");
+  owner.data.bottleId = "hoyo-main";
+  graph.nodes.push(owner);
+  const path = node("variable", "found", -310, 734, "설치된 게임 경로", launches.genshin.exe);
+  path.data.inputType = "path";
+  const candidate = node("register", "candidate", 640, 700, "원신 등록", recipeIds.genshin);
+  graph.nodes.push(node("installStart", "installedEvent", 0, 675, "탐색 요청"), candidate, path,
+    node("stringOp", "filename", 0, 910, "파일 이름", "filename"),
+    comparison("matches", 315, 920, "실행 파일 확인", "GenshinImpact.exe"),
+    node("branch", "branch", 315, 675, "일치할 때 등록"),
+    node("constant", "gameName", 315, 1140, "게임 이름", "원신"));
+  graph.edges.push(connect("installedEvent", "branch", "exec"), connect("found", "filename", "text"),
+    connect("filename", "matches", "left"), connect("matches", "branch", "when"),
+    connect("branch", "candidate", "exec"), connect("owner", "candidate", "bottle"),
+    connect("found", "candidate", "path"), connect("gameName", "candidate", "name"));
+  return graph;
+}
+
+export function registrationGraph(): Graph {
+  const path = node("variable", "path", 310, 225, "실행 파일", launches.genshin.exe);
+  path.data.inputType = "path";
+  const graph: Graph = {
+    recipeType: "app",
+    nodes: [
+      node("installStart", "scan", 310, 25, "탐색 요청"),
+      node("bottle", "bottle", 0, 30, "등록할 Bottle"),
+      path,
+      node("variable", "key", 0, 245, "고유 키", "local-01"),
+      node("variable", "name", 0, 435, "앱 이름", "내 게임"),
+      node("variable", "fields", 0, 630, "앱 메타데이터", '{"channel":"stable"}'),
+      node("parseJson", "parse", 310, 585, "JSON 파싱"),
+      node("register", "register", 625, 175, "앱 등록", "local.run"),
+      node("appStart", "start", 625, 825, "앱 시작", "local.run"),
+      node("appInfo", "info", 0, 865, "앱 정보", "metadata"),
+      node("getField", "field", 310, 865, "채널 읽기", "channel"),
+      comparison("match", 625, 1000, "안정 버전 확인", "stable"),
+      node("appInfo", "target", 0, 1100, "앱 정보", "bottle"),
+      node("prefix", "prefix", 310, 1100, "Prefix"),
+      node("appInfo", "exe", 625, 1220, "앱 정보", "path"),
+      node("launch", "run", 940, 990, "등록 앱 실행"),
+    ],
+    edges: [
+      connect("scan", "register", "exec"), connect("bottle", "register", "bottle"),
+      ...["path", "key", "name"].map(id => connect(id, "register", id)),
+      connect("fields", "parse", "text"), connect("parse", "register", "metadata"),
+      connect("start", "run", "exec"), connect("info", "field", "data"), connect("field", "match", "left"),
+      connect("match", "run", "when"), connect("target", "prefix", "bottle"),
+      connect("prefix", "run", "prefix"), connect("exe", "run", "executable"),
+    ],
+  };
+  graph.nodes.forEach((n, i) => {
+    if (i >= 8) n.position.y += 75;
+    n.data.block = i < 8 ? { id: "discover", title: "1 · 탐색과 등록", color: "#64d2af" }
+      : { id: "launch", title: "2 · 등록 정보로 실행", color: "#75b9ff" };
+  });
   return graph;
 }
 
@@ -232,12 +329,11 @@ export function hoyoGraph(): Graph {
   const source = launchGraph("hoyoplay");
   const start = source.nodes.find(n => n.id === "event")!;
   start.position = { x: 0, y: 0 };
-  start.data.value = launches.hoyoplay.app;
   const run = source.nodes.find(n => n.id === "run")!;
   run.position = { x: 310, y: 0 };
   run.data.resultOptions = gameKeys.map(k => launches[k].app).join("\n");
   source.nodes.find(n => n.id === "bottle")!.data.sharedBottle = true;
-  const graph = collapse(source, new Set(["bottle", "when", "environment", "exe", "route"]), "setup", "hoyo-prefix");
+  const graph = collapse(source, new Set(["bottle", "environment", "exe", "route"]), "setup", "hoyo-prefix");
   const setup = graph.nodes.find(n => n.id === "setup")!;
   setup.position = { x: 0, y: 185 };
   const topic = "launcher.result";
@@ -309,6 +405,8 @@ export function builtinTemplates(type: Graph["recipeType"]) {
   }
   add(graphicsTemplate(type), "graphics", "DXVK + MoltenVK", "다운로드와 그래픽 구성", "graphics vulkan metal curl 다운로드");
   if (type === "bottle") return templates;
+  const reader = steamFields();
+  add(reader, "steam-fields", reader.data.name, "TypeScript · 예제 ACF → AppID", "steam acf typescript sdk");
   for (const key of ["steam", "eternalReturn", "hoyoplay", "genshin", "hsr"] as const) {
     const command = launchGraph(key).nodes.find(n => n.id === "route")!;
     add(command, "command/" + key, command.data.name, "실행 파일 → 명령", key + " " + launches[key].label +

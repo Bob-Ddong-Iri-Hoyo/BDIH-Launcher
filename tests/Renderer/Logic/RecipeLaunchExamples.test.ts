@@ -110,6 +110,8 @@ describe("launch recipe examples", () => {
     graphics.data.value = "DXMT";
     graphics.data.dxmtVersion = "alternate-dxmt";
     graph.nodes.find(n => n.id === "route")!.data.args = { appId: "12345" };
+    expect(plan(graph).processes[0].args.at(-1)).toBe("1049590");
+    graph.edges = graph.edges.filter(e => e.targetHandle !== "appId");
     const [process] = plan(graph, { bottle: "second" }).processes;
     expect(process.command).toContain("/second/steam-prefix/");
     expect(process.command).toContain("alternate-dxmt");
