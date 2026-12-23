@@ -374,6 +374,107 @@ describe("BottleManager", () => {
       ?.apps.map((app) => app.id)).toContain(`steam:${steamAppId}`);
   });
 
+  it("synchronizes prefix-local metadata when the bottle runtime recipe changes", async () => {
+    await write_legacy_preference(environment);
+    const bottlePath = await create_bottle_fixture(environment.legacyBottlePrefixRoot, "sync-prefix-runtime", {
+      wineVersionId: "wine-fixture-10",
+      dxmtVersionId: "dxmt-fixture-10",
+    });
+    const steamPrefixPath = path.join(bottlePath, "steam-prefix");
+    const executablePath = path.join(steamPrefixPath, "drive_c", "Program Files (x86)", "Steam", "steam.exe");
+
+    await mkdir(path.dirname(executablePath), { recursive: true });
+    await writeFile(executablePath, "", "utf8");
+    await write_json(path.join(steamPrefixPath, "bdih-bottle.json"), {
+      schemaVersion: 1,
+      id: "fixture:sync-prefix-runtime",
+      bottleId: "fixture:sync-prefix-runtime",
+      name: "sync-prefix-runtime",
+      bottleName: "sync-prefix-runtime",
+      path: steamPrefixPath,
+      wineVersionId: "wine-fixture-10",
+      dxmtVersionId: "dxmt-fixture-10",
+      status: "ready",
+      apps: [{
+        id: "steam",
+        launchOptions: { presetId: "custom", enableMsync: true },
+      }],
+    });
+    await write_json(path.join(bottlePath, "bdih-bottle.json"), {
+      schemaVersion: 1,
+      id: "fixture:sync-prefix-runtime",
+      bottleId: "fixture:sync-prefix-runtime",
+      name: "sync-prefix-runtime",
+      bottleName: "sync-prefix-runtime",
+      description: "sync prefix runtime fixture",
+      path: bottlePath,
+      prefixPath: environment.legacyBottlePrefixRoot,
+      wineVersionId: "wine-fixture-10",
+      dxmtVersionId: "dxmt-fixture-10",
+      status: "ready",
+      prefixes: [{
+        id: `discovered:${steamPrefixPath}`,
+        name: "Steam",
+        path: steamPrefixPath,
+        kind: "preset",
+        presetId: "steam",
+      }],
+      apps: [{
+        id: "steam",
+        name: "Steam",
+        subtitle: "Windows game launcher",
+        wineVersionId: "wine-fixture-10",
+        executablePath: "C:\\Program Files (x86)\\Steam\\steam.exe",
+        prefixPath: steamPrefixPath,
+        source: "launcher",
+        lastPlayed: "Never launched",
+        status: "ready",
+      }],
+      createdAt: "2026-06-17T00:00:00.000Z",
+      updatedAt: "2026-06-17T00:00:00.000Z",
+    });
+
+    const { BottleManager } = require("../../../src/Main/Manager/BottleManager") as typeof import("../../../src/Main/Manager/BottleManager");
+    const manager = new BottleManager();
+    const initialResult = await manager.getBottleList(true);
+    const bottle = initialResult.bottles.find((candidate) => candidate.id === "fixture:sync-prefix-runtime");
+
+    expect(bottle).toBeDefined();
+
+    await manager.saveBottleList({
+      bottles: [{
+        ...bottle!,
+        wineVersionId: "wine-fixture-20",
+        wineRuntimePath: "/runtime/wine-fixture-20",
+        dxmtVersionId: "dxmt-fixture-20",
+        dxmtPackagePath: "/runtime/dxmt-fixture-20.tar.gz",
+      }],
+    });
+
+    const prefixMetadata = await read_json<{
+      path: string;
+      wineVersionId: string;
+      wineRuntimePath?: string;
+      dxmtVersionId?: string;
+      dxmtPackagePath?: string;
+      apps: Array<{ id: string; launchOptions?: { enableMsync?: boolean } }>;
+    }>(path.join(steamPrefixPath, "bdih-bottle.json"));
+
+    expect(prefixMetadata).toEqual(expect.objectContaining({
+      path: steamPrefixPath,
+      wineVersionId: "wine-fixture-20",
+      wineRuntimePath: "/runtime/wine-fixture-20",
+      dxmtVersionId: "dxmt-fixture-20",
+      dxmtPackagePath: "/runtime/dxmt-fixture-20.tar.gz",
+    }));
+    expect(prefixMetadata.apps).toEqual([
+      expect.objectContaining({
+        id: "steam",
+        launchOptions: expect.objectContaining({ enableMsync: true }),
+      }),
+    ]);
+  });
+
   it("removes legacy manifest-only Steam entries until their launch is confirmed", async () => {
     await write_legacy_preference(environment);
     const bottlePath = await create_bottle_fixture(environment.legacyBottlePrefixRoot, "legacy-steam-games", {

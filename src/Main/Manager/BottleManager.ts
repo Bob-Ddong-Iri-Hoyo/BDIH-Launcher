@@ -2610,6 +2610,7 @@ function reorder_apps_by_preferred_ids(
 async function write_prefix_metadata(bottle: BottleMetadataPayload): Promise<void> {
   try {
     const normalizedBottle = normalize_bottle_host_paths(bottle);
+    const updatedAt = new Date().toISOString();
 
     await mkdir(normalizedBottle.path, { recursive: true });
     await writeFile(
@@ -2620,13 +2621,66 @@ async function write_prefix_metadata(bottle: BottleMetadataPayload): Promise<voi
           ...normalizedBottle,
           bottleId: normalizedBottle.id,
           bottleName: normalizedBottle.name,
-          updatedAt: new Date().toISOString(),
+          updatedAt,
         },
         null,
         2,
       ),
       "utf8",
     );
+
+    // Execution reads the runtime lock from each prefix-local metadata file.
+    // Keep those legacy files in sync with the bottle recipe so a recipe change
+    // (Wine/DXMT version) is not overridden by stale prefix metadata at launch.
+    const prefixPaths = unique_paths([
+      ...(normalizedBottle.prefixes ?? []).map((prefix) => prefix.path),
+      ...normalizedBottle.apps
+        .map((app) => app.prefixPath)
+        .filter((prefixPath): prefixPath is string => Boolean(prefixPath)),
+    ]).filter((prefixPath) => prefixPath !== normalizedBottle.path);
+
+    await Promise.all(prefixPaths.map(async (prefixPath) => {
+      const metadataPath = path.join(prefixPath, "bdih-bottle.json");
+      let existing: Record<string, unknown> = {};
+
+      if (existsSync(metadataPath)) {
+        try {
+          const parsed = JSON.parse(await readFile(metadataPath, "utf8")) as unknown;
+
+          if (is_record(parsed)) {
+            existing = parsed;
+          }
+        } catch {
+          existing = {};
+        }
+      }
+
+      await mkdir(prefixPath, { recursive: true });
+      await writeFile(
+        metadataPath,
+        JSON.stringify(
+          {
+            ...existing,
+            schemaVersion: 1,
+            id: normalizedBottle.id,
+            bottleId: normalizedBottle.id,
+            name: normalizedBottle.name,
+            bottleName: normalizedBottle.name,
+            path: prefixPath,
+            wineVersionId: normalizedBottle.wineVersionId,
+            wineRuntimePath: normalizedBottle.wineRuntimePath,
+            dxmtVersionId: normalizedBottle.dxmtVersionId,
+            dxmtPackagePath: normalizedBottle.dxmtPackagePath,
+            jadeiteVersionId: normalizedBottle.jadeiteVersionId,
+            status: typeof existing.status === "string" ? existing.status : normalizedBottle.status,
+            updatedAt,
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+    }));
   } catch {
     // Prefix metadata is best-effort; the registry still keeps the bottle visible.
   }
